@@ -41,6 +41,22 @@ def frames_to_pcm16(frames):
     return bytes(payload)
 
 
+class WaveRecorder:
+    def __init__(self, path, sample_rate=32000):
+        self.file = wave.open(str(path), "wb")
+        self.file.setnchannels(2)
+        self.file.setsampwidth(2)
+        self.file.setframerate(sample_rate)
+
+    def write(self, payload):
+        self.file.writeframesraw(payload)
+
+    def close(self):
+        if self.file is not None:
+            self.file.close()
+            self.file = None
+
+
 class WindowsAudioOutput:
     def __init__(self, sample_rate=32000, chunk_frames=4096, buffer_count=2):
         if sample_rate <= 0:
@@ -118,10 +134,7 @@ class WindowsAudioOutput:
         recording = None
         try:
             if self.record_path is not None:
-                recording = wave.open(str(self.record_path), "wb")
-                recording.setnchannels(2)
-                recording.setsampwidth(2)
-                recording.setframerate(self.sample_rate)
+                recording = WaveRecorder(self.record_path, self.sample_rate)
             self._configure_api()
             audio_format = WAVEFORMATEX(1, 2, self.sample_rate, self.sample_rate * 4, 4, 16, 0)
             result = self.winmm.waveOutOpen(
@@ -151,7 +164,7 @@ class WindowsAudioOutput:
                         raise OSError(f"Windows audio buffer release failed (code {result})")
                     pending.pop(0)
                     if recording is not None:
-                        recording.writeframesraw(payload)
+                        recording.write(payload)
                     if position < len(frames) and not self.stop_event.is_set():
                         position = self._submit_buffer(frames, position, pending)
                 else:
