@@ -29,6 +29,14 @@ class ProjectTests(unittest.TestCase):
             loaded = Project.load(path)
         self.assertEqual(loaded.instruments[1].name, "Bright FM")
         self.assertEqual(loaded.instruments[1].algorithm, 3)
+        loaded.instruments[1].operator_attack_frames = [10, 20, 30, 40]
+        loaded.instruments[1].operator_sustain_levels = [80, 100, 120, 140]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "operator_envelopes.sc1t"
+            loaded.save(path)
+            loaded = Project.load(path)
+        self.assertEqual(loaded.instruments[1].operator_attack_frames, [10, 20, 30, 40])
+        self.assertEqual(loaded.instruments[1].operator_sustain_levels, [80, 100, 120, 140])
         self.assertEqual(loaded.channels[16].events[4].instrument, 1)
 
     def test_project_round_trip(self):
