@@ -1,7 +1,6 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
-import struct
 import tempfile
 import wave
 
@@ -226,6 +225,8 @@ class SC1TrackApp:
         ttk.Button(toolbar, text="Next page", command=lambda: self.change_page(1)).pack(side="left", padx=3)
         self.page_label = ttk.Label(toolbar, text="Page 1 / 4")
         self.page_label.pack(side="left", padx=8)
+        ttk.Button(toolbar, text="Previous pattern", command=lambda: self.select_pattern(-1)).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Next pattern", command=lambda: self.select_pattern(1)).pack(side="left", padx=3)
         ttk.Button(toolbar, text="New pattern", command=lambda: self.change_pattern(True)).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Clone pattern", command=lambda: self.change_pattern(True, True)).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Delete pattern", command=self.delete_pattern).pack(side="left", padx=3)
@@ -343,6 +344,13 @@ class SC1TrackApp:
         self.current_page = max(0, min((self.project.pattern_length - 1) // 16, self.current_page + amount))
         self._refresh_grid()
 
+    def select_pattern(self, amount):
+        index = max(0, min(len(self.project.pattern_names) - 1, self.project.current_pattern + amount))
+        self.project.select_pattern(index)
+        self.current_page = 0
+        self._refresh_grid()
+        self.status.set(f"Selected {self.project.pattern_names[index]}")
+
     def change_pattern(self, create, duplicate=False):
         if create:
             self.project.add_pattern(duplicate=duplicate)
@@ -399,8 +407,8 @@ class SC1TrackApp:
                 samples = []
                 for channel_index in range(channels):
                     sample_bytes = frame[channel_index * width:(channel_index + 1) * width]
-                    sample = sample_bytes[0] - 128 if width == 1 else int.from_bytes(sample_bytes, "little", signed=True) // 256
-                    samples.append(sample * 256)
+                    sample = (sample_bytes[0] - 128) * 256 if width == 1 else int.from_bytes(sample_bytes, "little", signed=True)
+                    samples.append(sample)
                 values.append(sum(samples) // len(samples))
             track = self.project.channels[self.selected_pcm_channel.get() - 1]
             track.pcm_samples = values
