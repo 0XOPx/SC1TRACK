@@ -363,4 +363,5 @@ class Project:
             raise ValueError("Song arrangement contains an invalid pattern index")
         for track, events in zip(project.channels, project.pattern_data[project.current_pattern]):
             track.events = deepcopy(events)
+        project.validate()
         return project
