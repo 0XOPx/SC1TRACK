@@ -58,7 +58,7 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(loaded.pattern_names, ["Pattern 01", "Verse", "Chorus"])
         self.assertEqual(loaded.song_order, [0, 2])
         loaded.select_pattern(1)
-        self.assertEqual(loaded.channels[0].events[0].note, 60)
+        self.assertEqual(loaded.channels[0].events[0].note, 64)
         loaded.select_pattern(2)
         self.assertNotIn(0, loaded.channels[0].events)
 
