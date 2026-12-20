@@ -42,10 +42,10 @@ class SongRenderer:
             operator.set_detune(instrument.detunes[operator_index])
             operator.set_output_level(instrument.operator_levels[operator_index])
             operator.envelope.configure(
-                attack_frames=instrument.attack_frames,
-                decay_frames=instrument.decay_frames,
-                sustain_level=instrument.sustain_level,
-                release_frames=instrument.release_frames,
+                attack_frames=instrument.operator_attack_frames[operator_index],
+                decay_frames=instrument.operator_decay_frames[operator_index],
+                sustain_level=instrument.operator_sustain_levels[operator_index],
+                release_frames=instrument.operator_release_frames[operator_index],
             )
 
     def _stop_channel(self, number):
