@@ -52,6 +52,9 @@ class SongRenderer:
         number = track.number
         if 7 <= number <= 12:
             return
+        if 13 <= number <= 16:
+            self.chip.channel(number).enabled = True
+            return
         if event.note is None:
             self._stop_channel(number)
             return
@@ -59,9 +62,6 @@ class SongRenderer:
             self.chip.fm_note_on(number, midi_frequency(event.note))
             return
         channel = self.chip.channel(number)
-        if 13 <= number <= 16:
-            channel.enabled = True
-            return
         channel.set_frequency(midi_frequency(event.note))
         channel.enabled = True
 
