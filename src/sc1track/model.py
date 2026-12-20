@@ -49,6 +49,10 @@ class Instrument:
     decay_frames: int = 1200
     sustain_level: int = 190
     release_frames: int = 1200
+    operator_attack_frames: list[int] = field(default_factory=lambda: [160, 160, 160, 160])
+    operator_decay_frames: list[int] = field(default_factory=lambda: [1200, 1200, 1200, 1200])
+    operator_sustain_levels: list[int] = field(default_factory=lambda: [190, 190, 190, 190])
+    operator_release_frames: list[int] = field(default_factory=lambda: [1200, 1200, 1200, 1200])
 
 
 @dataclass
