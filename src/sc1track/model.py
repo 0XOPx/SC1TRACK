@@ -255,8 +255,8 @@ class Project:
                 raise ValueError(f"Invalid effect value on channel {channel_number}, step {step}")
 
     def to_dict(self):
-        self.store_pattern()
         self.validate()
+        self.store_pattern()
         return asdict(self)
 
     def save(self, path: str | Path):
