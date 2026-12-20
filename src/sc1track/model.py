@@ -266,10 +266,10 @@ class Project:
         temporary_path = None
         try:
             with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=destination.parent, prefix=f".{destination.name}.", suffix=".tmp", delete=False) as temporary:
+                temporary_path = Path(temporary.name)
                 temporary.write(payload)
                 temporary.flush()
                 os.fsync(temporary.fileno())
-                temporary_path = Path(temporary.name)
             os.replace(temporary_path, destination)
         except Exception:
             if temporary_path is not None:
