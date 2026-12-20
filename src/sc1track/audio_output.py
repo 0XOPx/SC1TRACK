@@ -186,16 +186,32 @@ class WindowsAudioOutput:
                         break
             if self.handle and self.winmm is not None:
                 if self.stop_event.is_set() or reset_required:
-                    self.winmm.waveOutReset(self.handle)
+                    try:
+                        result = self.winmm.waveOutReset(self.handle)
+                        if result:
+                            raise OSError(f"Windows audio reset failed (code {result})")
+                    except Exception as error:
+                        if self.error is None:
+                            self.error = error
                 for header, buffer, payload in pending:
-                    self.winmm.waveOutUnprepareHeader(
-                        self.handle,
-                        ctypes.byref(header),
-                        ctypes.sizeof(WAVEHDR),
-                    )
-                result = self.winmm.waveOutClose(self.handle)
-                if result and self.error is None:
-                    self.error = OSError(f"Windows audio output could not close (code {result})")
+                    try:
+                        result = self.winmm.waveOutUnprepareHeader(
+                            self.handle,
+                            ctypes.byref(header),
+                            ctypes.sizeof(WAVEHDR),
+                        )
+                        if result:
+                            raise OSError(f"Windows audio buffer cleanup failed (code {result})")
+                    except Exception as error:
+                        if self.error is None:
+                            self.error = error
+                try:
+                    result = self.winmm.waveOutClose(self.handle)
+                    if result:
+                        raise OSError(f"Windows audio output could not close (code {result})")
+                except Exception as error:
+                    if self.error is None:
+                        self.error = error
                 self.handle = ctypes.c_void_p()
             if recording is not None:
                 try:
