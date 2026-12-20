@@ -102,6 +102,17 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(loaded.channels[1].events[1].effect, "pan")
         self.assertEqual(loaded.channels[1].events[1].effect_value, 220)
 
+    def test_master_effect_settings_round_trip(self):
+        project = Project.new()
+        project.delay_mix = 64
+        project.reverb_mix = 128
+        project.chorus_mix = 192
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "master_fx.sc1t"
+            project.save(path)
+            loaded = Project.load(path)
+        self.assertEqual((loaded.delay_mix, loaded.reverb_mix, loaded.chorus_mix), (64, 128, 192))
+
     def test_project_round_trip(self):
         project = Project.new()
         project.title = "Test Tune"
