@@ -184,7 +184,8 @@ class SC1TrackApp:
     def __init__(self, root):
         self.root = root
         self.root.title("SC1TRACK")
-        self.root.geometry("1180x760")
+        self.root.geometry("1450x860")
+        self.root.minsize(1180, 720)
         self.project = Project.new()
         self.current_page = 0
         self.selected_note = tk.IntVar(value=60)
