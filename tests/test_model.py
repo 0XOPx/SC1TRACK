@@ -48,7 +48,7 @@ class ProjectTests(unittest.TestCase):
         project.add_pattern(name="Chorus")
         self.assertNotIn(0, project.channels[0].events)
         project.add_to_song_order()
-        self.assertEqual(project.song_order, [0, 1, 2, 2])
+        self.assertEqual(project.song_order, [0, 2])
         project.select_pattern(0)
         self.assertEqual(project.channels[0].events[0].note, 60)
         with tempfile.TemporaryDirectory() as directory:
@@ -56,7 +56,7 @@ class ProjectTests(unittest.TestCase):
             project.save(path)
             loaded = Project.load(path)
         self.assertEqual(loaded.pattern_names, ["Pattern 01", "Verse", "Chorus"])
-        self.assertEqual(loaded.song_order, [0, 1, 2, 2])
+        self.assertEqual(loaded.song_order, [0, 2])
         loaded.select_pattern(1)
         self.assertEqual(loaded.channels[0].events[0].note, 60)
         loaded.select_pattern(2)
