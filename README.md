@@ -2,20 +2,33 @@
 
 SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 
-## Current foundation
+## Features
 
-- 22-channel SC1 layout
-- 16-step pattern page with 64-step patterns
-- Pulse, triangle, sawtooth, noise, and 4-operator FM sequencing
+- 22-channel SC1 layout: pulse, triangle, sawtooth, PCM16, noise, and six 4-operator FM voices
+- 64-step default patterns displayed as 16-step pages
+- Pattern bank with create, clone, and delete operations
+- Song arrangement order with repeated pattern entries
 - Per-channel volume and stereo pan
-- Eight FM algorithms and editable operator parameters in the playback engine
-- JSON project save/load
+- Per-step channel volume and pan automation
+- Eight FM algorithms
+- Four independently configurable FM operators per instrument
+- Per-operator multiplier, detune, output level, and ADSR envelope
+- Multiple FM instruments with per-note instrument assignment
+- PCM WAV import for dedicated channels 7–12
+- 8-bit and 16-bit PCM WAV source import, converted to signed 16-bit sample data
+- PCM sample-rate validation from 8 kHz through 32 kHz
+- Optional full-sample looping
+- Noise trigger gating per tracker step
+- On-screen note keyboard
+- Windows playback controls using the built-in Windows sound API
+- JSON project save/load with the `.sc1t` extension
 - 32 kHz stereo WAV export through the Moonlight SC1 emulator
-- Windows desktop interface built with Tkinter
-- Dedicated PCM channels are reserved in the project format; sample editing and playback integration are planned for a later milestone
+- Tkinter desktop interface
+- Standard-library application code apart from the SC1 emulator package
 
 ## Requirements
 
+- Windows
 - Python 3.10 or newer
 - Tkinter
 - Moonlight SC1 package
@@ -32,12 +45,41 @@ Launch:
 sc1track
 ```
 
-The Moonlight SC1 package is installed from the SC1 emulator repository as a project dependency.
+## PCM workflow
+
+1. Select a dedicated PCM channel from 7 through 12.
+2. Import a WAV file with a sample rate between 8,000 and 32,000 Hz.
+3. Enable looping if the sample should repeat.
+4. Place events on the corresponding PCM channel row.
+5. Export or play the song arrangement.
+
+The importer currently accepts uncompressed 8-bit or 16-bit PCM WAV files. Stereo input is downmixed to mono for the SC1 PCM channel.
+
+## FM instruments
+
+Open **FM Instruments** to manage instruments. Each instrument has one of eight algorithms and four operators. Each operator has its own multiplier, detune, output level, attack, decay, sustain, and release values.
+
+Select an FM instrument in the main toolbar before placing notes on channels 17–22. The selected instrument index is stored in each FM note event.
+
+## Patterns and arrangement
+
+Use **New pattern** to create an empty pattern, **Clone pattern** to duplicate the current pattern, and the pattern navigation buttons to switch between patterns. **Add to song** appends the current pattern to the arrangement. Repeated entries are supported. **Remove from song** removes the final arrangement entry.
+
+WAV export and playback follow the song arrangement rather than exporting only the currently selected pattern.
+
+## Automation
+
+The Automation window sets per-step channel volume and pan values. Values are applied at the start of the selected step and return to the channel defaults at the next step unless another automation point is present.
 
 ## Project format
 
-SC1TRACK projects use readable JSON files with the `.sc1t` extension. They store tempo, pattern length, channel settings, note events, and FM operator settings.
+SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store channel configuration, events, instruments, PCM sample data, automation, pattern data, and song arrangement order. Older single-pattern project files are loaded as a one-pattern arrangement.
 
-## Status
+## Current limitations
 
-SC1TRACK is under active development. The initial application foundation provides pattern editing, project files, and WAV rendering. Audio-device streaming, sample editing, advanced effects, automation lanes, and full instrument management are not yet implemented.
+- Playback currently renders the arrangement to a temporary WAV and uses Windows asynchronous WAV playback; it is not a low-latency live audio engine.
+- PCM editing is currently limited to importing a WAV, choosing a PCM channel, and enabling full-sample looping. Custom loop-point editing and waveform editing are not yet available.
+- Automation currently supports per-step volume and pan values. Curves, interpolation, pitch automation, and recording automation are not implemented.
+- Reverb, chorus, and delay controls are not yet connected to the SC1 emulator's signal path.
+- FM6's special 4-bit PCM hardware quirk is not yet exposed in the tracker.
+- Tests are included and run through GitHub Actions on pushes and pull requests. A green run must be confirmed in the Actions tab before treating a change as verified.
