@@ -3,6 +3,10 @@ import threading
 import time
 
 
+WHDR_DONE = 1
+WAVE_MAPPER = 0xFFFFFFFF
+
+
 class WAVEFORMATEX(ctypes.Structure):
     _fields_ = [
         ("wFormatTag", ctypes.c_ushort),
@@ -28,91 +32,140 @@ class WAVEHDR(ctypes.Structure):
     ]
 
 
+def frames_to_pcm16(frames):
+    payload = bytearray()
+    for left, right in frames:
+        payload.extend(max(-32768, min(32767, int(left))).to_bytes(2, "little", signed=True))
+        payload.extend(max(-32768, min(32767, int(right))).to_bytes(2, "little", signed=True))
+    return bytes(payload)
+
+
 class WindowsAudioOutput:
-    def __init__(self, sample_rate=32000, chunk_frames=4096):
+    def __init__(self, sample_rate=32000, chunk_frames=4096, buffer_count=2):
+        if sample_rate <= 0:
+            raise ValueError("Sample rate must be positive")
+        if chunk_frames < 1:
+            raise ValueError("Chunk size must be at least one frame")
+        if buffer_count < 2:
+            raise ValueError("At least two audio buffers are required")
         self.sample_rate = sample_rate
         self.chunk_frames = chunk_frames
+        self.buffer_count = buffer_count
         self.stop_event = threading.Event()
+        self.finished_event = threading.Event()
         self.thread = None
         self.error = None
         self.winmm = None
         self.handle = ctypes.c_void_p()
 
+    @property
+    def is_playing(self):
+        return self.thread is not None and self.thread.is_alive() and not self.finished_event.is_set()
+
     def play(self, frames):
         self.stop()
         self.stop_event.clear()
+        self.finished_event.clear()
         self.error = None
         self.thread = threading.Thread(target=self._run, args=(frames,), daemon=True)
         self.thread.start()
 
+    def _configure_api(self):
+        self.winmm = ctypes.WinDLL("winmm")
+        self.winmm.waveOutOpen.argtypes = [
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.c_uint,
+            ctypes.POINTER(WAVEFORMATEX),
+            ctypes.c_size_t,
+            ctypes.c_size_t,
+            ctypes.c_uint,
+        ]
+        self.winmm.waveOutOpen.restype = ctypes.c_uint
+        self.winmm.waveOutPrepareHeader.argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR), ctypes.c_uint]
+        self.winmm.waveOutPrepareHeader.restype = ctypes.c_uint
+        self.winmm.waveOutWrite.argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR), ctypes.c_uint]
+        self.winmm.waveOutWrite.restype = ctypes.c_uint
+        self.winmm.waveOutUnprepareHeader.argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR), ctypes.c_uint]
+        self.winmm.waveOutUnprepareHeader.restype = ctypes.c_uint
+        self.winmm.waveOutReset.argtypes = [ctypes.c_void_p]
+        self.winmm.waveOutReset.restype = ctypes.c_uint
+        self.winmm.waveOutClose.argtypes = [ctypes.c_void_p]
+        self.winmm.waveOutClose.restype = ctypes.c_uint
+
+    def _submit_buffer(self, frames, start, pending):
+        chunk = frames[start:start + self.chunk_frames]
+        if not chunk:
+            return start
+        payload = frames_to_pcm16(chunk)
+        buffer = ctypes.create_string_buffer(payload)
+        header = WAVEHDR(ctypes.cast(buffer, ctypes.c_void_p), len(payload), 0, 0, 0, 0, None, 0)
+        size = ctypes.sizeof(WAVEHDR)
+        result = self.winmm.waveOutPrepareHeader(self.handle, ctypes.byref(header), size)
+        if result:
+            raise OSError(f"Windows audio buffer preparation failed (code {result})")
+        pending.append((header, buffer))
+        result = self.winmm.waveOutWrite(self.handle, ctypes.byref(header), size)
+        if result:
+            raise OSError(f"Windows audio buffer submission failed (code {result})")
+        return start + len(chunk)
+
     def _run(self, frames):
+        pending = []
+        reset_required = False
         try:
-            self.winmm = ctypes.WinDLL("winmm")
-            self.winmm.waveOutOpen.argtypes = [
-                ctypes.POINTER(ctypes.c_void_p),
-                ctypes.c_uint,
-                ctypes.POINTER(WAVEFORMATEX),
-                ctypes.c_size_t,
-                ctypes.c_size_t,
-                ctypes.c_uint,
-            ]
-            self.winmm.waveOutOpen.restype = ctypes.c_uint
-            self.winmm.waveOutPrepareHeader.argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR), ctypes.c_uint]
-            self.winmm.waveOutPrepareHeader.restype = ctypes.c_uint
-            self.winmm.waveOutWrite.argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR), ctypes.c_uint]
-            self.winmm.waveOutWrite.restype = ctypes.c_uint
-            self.winmm.waveOutUnprepareHeader.argtypes = [ctypes.c_void_p, ctypes.POINTER(WAVEHDR), ctypes.c_uint]
-            self.winmm.waveOutUnprepareHeader.restype = ctypes.c_uint
-            self.winmm.waveOutReset.argtypes = [ctypes.c_void_p]
-            self.winmm.waveOutReset.restype = ctypes.c_uint
-            self.winmm.waveOutClose.argtypes = [ctypes.c_void_p]
-            self.winmm.waveOutClose.restype = ctypes.c_uint
+            self._configure_api()
             audio_format = WAVEFORMATEX(1, 2, self.sample_rate, self.sample_rate * 4, 4, 16, 0)
-            result = self.winmm.waveOutOpen(ctypes.byref(self.handle), 0xFFFFFFFF, ctypes.byref(audio_format), 0, 0, 0)
+            result = self.winmm.waveOutOpen(
+                ctypes.byref(self.handle),
+                WAVE_MAPPER,
+                ctypes.byref(audio_format),
+                0,
+                0,
+                0,
+            )
             if result:
                 raise OSError(f"Windows audio output could not open (code {result})")
-            headers = []
-            for start in range(0, len(frames), self.chunk_frames):
+            position = 0
+            for _ in range(self.buffer_count):
                 if self.stop_event.is_set():
                     break
-                chunk = frames[start:start + self.chunk_frames]
-                payload = b"".join(
-                    int(max(-32768, min(32767, left))).to_bytes(2, "little", signed=True)
-                    + int(max(-32768, min(32767, right))).to_bytes(2, "little", signed=True)
-                    for left, right in chunk
-                )
-                buffer = ctypes.create_string_buffer(payload)
-                header = WAVEHDR(ctypes.cast(buffer, ctypes.c_void_p), len(payload), 0, 0, 0, 0, None, 0)
-                size = ctypes.sizeof(WAVEHDR)
-                result = self.winmm.waveOutPrepareHeader(self.handle, ctypes.byref(header), size)
-                if result:
-                    raise OSError(f"Windows audio buffer preparation failed (code {result})")
-                headers.append((header, buffer))
-                result = self.winmm.waveOutWrite(self.handle, ctypes.byref(header), size)
-                if result:
-                    raise OSError(f"Windows audio buffer submission failed (code {result})")
-                while not self.stop_event.is_set() and not (header.dwFlags & 1):
-                    time.sleep(0.005)
-                if self.stop_event.is_set():
-                    break
-            if self.handle:
-                if self.stop_event.is_set():
-                    self.winmm.waveOutReset(self.handle)
-                for header, buffer in headers:
-                    self.winmm.waveOutUnprepareHeader(self.handle, ctypes.byref(header), ctypes.sizeof(WAVEHDR))
-                self.winmm.waveOutClose(self.handle)
-                self.handle = ctypes.c_void_p()
+                position = self._submit_buffer(frames, position, pending)
+            while pending and not self.stop_event.is_set():
+                header, buffer = pending[0]
+                if header.dwFlags & WHDR_DONE:
+                    result = self.winmm.waveOutUnprepareHeader(
+                        self.handle,
+                        ctypes.byref(header),
+                        ctypes.sizeof(WAVEHDR),
+                    )
+                    if result:
+                        raise OSError(f"Windows audio buffer release failed (code {result})")
+                    pending.pop(0)
+                    if position < len(frames) and not self.stop_event.is_set():
+                        position = self._submit_buffer(frames, position, pending)
+                else:
+                    time.sleep(0.002)
         except Exception as error:
             self.error = error
-            if self.winmm is not None and self.handle:
-                self.winmm.waveOutReset(self.handle)
-                self.winmm.waveOutClose(self.handle)
+            reset_required = True
+        finally:
+            if self.handle and self.winmm is not None:
+                if self.stop_event.is_set() or reset_required:
+                    self.winmm.waveOutReset(self.handle)
+                for header, buffer in pending:
+                    self.winmm.waveOutUnprepareHeader(
+                        self.handle,
+                        ctypes.byref(header),
+                        ctypes.sizeof(WAVEHDR),
+                    )
+                result = self.winmm.waveOutClose(self.handle)
+                if result and self.error is None:
+                    self.error = OSError(f"Windows audio output could not close (code {result})")
                 self.handle = ctypes.c_void_p()
+            self.finished_event.set()
 
     def stop(self):
         self.stop_event.set()
-        if self.winmm is not None and self.handle:
-            self.winmm.waveOutReset(self.handle)
         if self.thread is not None and self.thread.is_alive():
-            self.thread.join(timeout=2)
+            self.thread.join()
         self.thread = None
