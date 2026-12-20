@@ -1,7 +1,6 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from pathlib import Path
-import tempfile
 import wave
 
 from .model import Project, NoteEvent, Instrument
@@ -197,7 +196,7 @@ class SC1TrackApp:
         self.pcm_loop = tk.BooleanVar(value=False)
         self.pcm_loop_start = tk.IntVar(value=0)
         self.pcm_loop_end = tk.IntVar(value=0)
-        self.playback_path = None
+        self.audio_output = None
         self.selected_instrument = tk.IntVar(value=0)
         self.tempo = tk.IntVar(value=120)
         self.status = tk.StringVar(value="Ready")
@@ -668,32 +667,23 @@ class SC1TrackApp:
 
     def play_song(self):
         try:
+            from .audio_output import WindowsAudioOutput
             self.update_tempo()
             if self.instrument_editor is not None and self.instrument_editor.window.winfo_exists():
                 self.instrument_editor.apply_changes()
             self.stop_song()
-            temporary = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
-            self.playback_path = temporary.name
-            temporary.close()
-            SongRenderer(self.project).export_wav(self.playback_path)
-            import winsound
-            winsound.PlaySound(self.playback_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
-            self.status.set("Playing arrangement")
+            renderer = SongRenderer(self.project)
+            frames = renderer.effects.process(renderer.render())
+            self.audio_output = WindowsAudioOutput()
+            self.audio_output.play(frames)
+            self.status.set("Playing through Windows audio output")
         except Exception as error:
             messagebox.showerror("Playback failed", str(error))
 
     def stop_song(self):
-        try:
-            import winsound
-            winsound.PlaySound(None, winsound.SND_PURGE)
-        except Exception:
-            pass
-        if self.playback_path:
-            try:
-                Path(self.playback_path).unlink(missing_ok=True)
-            except OSError:
-                pass
-            self.playback_path = None
+        if self.audio_output is not None:
+            self.audio_output.stop()
+            self.audio_output = None
         self.status.set("Stopped")
 
     def close_app(self):
