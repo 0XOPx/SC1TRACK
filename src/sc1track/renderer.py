@@ -28,19 +28,25 @@ class SongRenderer:
             if track.number in (1, 2):
                 channel.set_duty(track.duty)
         for number in range(17, 23):
-            voice = self.chip.fm_channel(number)
-            instrument = self.project.instruments[0]
-            voice.set_algorithm(instrument.algorithm)
-            for index, operator in enumerate(voice.operators):
-                operator.set_multiplier(instrument.multipliers[index])
-                operator.set_detune(instrument.detunes[index])
-                operator.set_output_level(instrument.operator_levels[index])
-                operator.envelope.configure(
-                    attack_frames=instrument.attack_frames,
-                    decay_frames=instrument.decay_frames,
-                    sustain_level=instrument.sustain_level,
-                    release_frames=instrument.release_frames,
-                )
+            self._configure_fm_voice(number, 0)
+
+    def _configure_fm_voice(self, number, instrument_index):
+        if not self.project.instruments:
+            return
+        index = max(0, min(len(self.project.instruments) - 1, int(instrument_index)))
+        instrument = self.project.instruments[index]
+        voice = self.chip.fm_channel(number)
+        voice.set_algorithm(instrument.algorithm)
+        for operator_index, operator in enumerate(voice.operators):
+            operator.set_multiplier(instrument.multipliers[operator_index])
+            operator.set_detune(instrument.detunes[operator_index])
+            operator.set_output_level(instrument.operator_levels[operator_index])
+            operator.envelope.configure(
+                attack_frames=instrument.attack_frames,
+                decay_frames=instrument.decay_frames,
+                sustain_level=instrument.sustain_level,
+                release_frames=instrument.release_frames,
+            )
 
     def _stop_channel(self, number):
         if 17 <= number <= 22:
@@ -59,6 +65,7 @@ class SongRenderer:
             self._stop_channel(number)
             return
         if 17 <= number <= 22:
+            self._configure_fm_voice(number, event.instrument)
             self.chip.fm_note_on(number, midi_frequency(event.note))
             return
         channel = self.chip.channel(number)
