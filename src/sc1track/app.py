@@ -298,6 +298,9 @@ class SC1TrackApp:
         loop_end.pack(side="left", padx=4)
         loop_end.bind("<FocusOut>", lambda event: self.apply_pcm_settings())
         ttk.Button(pcm, text="Import PCM WAV", command=self.import_pcm).pack(side="left", padx=5)
+        ttk.Button(pcm, text="Trim to loop points", command=self.trim_pcm).pack(side="left", padx=3)
+        ttk.Button(pcm, text="Normalize", command=self.normalize_pcm).pack(side="left", padx=3)
+        ttk.Button(pcm, text="Clear sample", command=self.clear_pcm).pack(side="left", padx=3)
         bottom = ttk.Frame(self.root, padding=10)
         bottom.pack(fill="x")
         ttk.Label(bottom, text="SC1 · 22 channels · 32,000 Hz · 8-bit DAC model").pack(side="left")
@@ -484,6 +487,58 @@ class SC1TrackApp:
             self.pcm_loop_end.set(track.pcm_loop_end or len(track.pcm_samples))
         except (tk.TclError, IndexError):
             return
+
+    def trim_pcm(self):
+        try:
+            track = self.project.channels[self.selected_pcm_channel.get() - 1]
+            if not track.pcm_samples:
+                self.status.set("No PCM sample loaded")
+                return
+            start = max(0, min(len(track.pcm_samples), self.pcm_loop_start.get()))
+            end_value = self.pcm_loop_end.get()
+            end = len(track.pcm_samples) if end_value <= 0 else max(0, min(len(track.pcm_samples), end_value))
+            if start >= end:
+                raise ValueError("Trim start must be before trim end")
+            track.pcm_samples = track.pcm_samples[start:end]
+            track.pcm_loop_start = 0
+            track.pcm_loop_end = len(track.pcm_samples)
+            self.pcm_loop_start.set(0)
+            self.pcm_loop_end.set(len(track.pcm_samples))
+            self.status.set(f"Trimmed {track.name} to {len(track.pcm_samples)} samples")
+        except (tk.TclError, ValueError, IndexError) as error:
+            self.status.set(str(error))
+
+    def normalize_pcm(self):
+        try:
+            track = self.project.channels[self.selected_pcm_channel.get() - 1]
+            if not track.pcm_samples:
+                self.status.set("No PCM sample loaded")
+                return
+            peak = max(abs(value) for value in track.pcm_samples)
+            if peak == 0:
+                self.status.set("The PCM sample is silent")
+                return
+            track.pcm_samples = [max(-32768, min(32767, value * 32767 // peak)) for value in track.pcm_samples]
+            self.status.set(f"Normalized {track.name}")
+        except (tk.TclError, IndexError) as error:
+            self.status.set(str(error))
+
+    def clear_pcm(self):
+        try:
+            track = self.project.channels[self.selected_pcm_channel.get() - 1]
+            track.pcm_samples = []
+            track.pcm_loop = False
+            track.pcm_loop_start = 0
+            track.pcm_loop_end = 0
+            track.events.clear()
+            self.pcm_loop.set(False)
+            self.pcm_loop_start.set(0)
+            self.pcm_loop_end.set(0)
+            self.project.store_pattern()
+            self._refresh_grid()
+            self.status.set(f"Cleared {track.name}")
+        except (tk.TclError, IndexError) as error:
+            self.status.set(str(error))
 
     def apply_pcm_settings(self):
         try:
