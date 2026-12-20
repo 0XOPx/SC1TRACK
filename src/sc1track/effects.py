@@ -10,6 +10,7 @@ class StereoEffects:
         self.chorus_buffer = [(0, 0)] * 256
         self.chorus_position = 0
         self.chorus_phase = 0
+        self.chorus_clock = 0
 
     @staticmethod
     def _clamp(value):
@@ -51,7 +52,10 @@ class StereoEffects:
                 chorus_left, chorus_right = self.chorus_buffer[read_position]
                 self.chorus_buffer[self.chorus_position] = (left, right)
                 self.chorus_position = (self.chorus_position + 1) % len(self.chorus_buffer)
-                self.chorus_phase = (self.chorus_phase + 1) & 255
+                self.chorus_clock += 1
+                if self.chorus_clock >= 128:
+                    self.chorus_clock = 0
+                    self.chorus_phase = (self.chorus_phase + 1) & 255
             left_out = left + delay_left * self.delay_mix // 255 + reverb_left * self.reverb_mix // 255 + chorus_left * self.chorus_mix // 255
             right_out = right + delay_right * self.delay_mix // 255 + reverb_right * self.reverb_mix // 255 + chorus_right * self.chorus_mix // 255
             output.append((self._clamp(left_out), self._clamp(right_out)))
