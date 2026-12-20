@@ -122,6 +122,17 @@ class ProjectTests(unittest.TestCase):
                 project.save(path)
             self.assertFalse(path.exists())
 
+    def test_failed_save_keeps_existing_project_file(self):
+        project = Project.new()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "existing.sc1t"
+            project.save(path)
+            original = path.read_text(encoding="utf-8")
+            project.set_event(1, 0, NoteEvent(note=200))
+            with self.assertRaises(ValueError):
+                project.save(path)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
     def test_invalid_instrument_assignment_is_rejected(self):
         project = Project.new()
         project.set_event(17, 0, NoteEvent(note=60, instrument=3))
