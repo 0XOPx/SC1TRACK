@@ -233,7 +233,7 @@ class SC1TrackApp:
         ttk.Label(top, text="Velocity").pack(side="left", padx=(10, 4))
         ttk.Spinbox(top, from_=0, to=255, width=5, textvariable=self.selected_event_volume).pack(side="left")
         ttk.Label(top, text="Effect").pack(side="left", padx=(10, 4))
-        effect_combo = ttk.Combobox(top, state="readonly", width=9, textvariable=self.selected_effect, values=("NONE", "PITCH", "PAN", "VOLUME"))
+        effect_combo = ttk.Combobox(top, state="readonly", width=9, textvariable=self.selected_effect, values=("NONE", "PITCH", "PAN", "VOLUME", "VIBRATO", "TREMOLO", "ARPEGGIO"))
         effect_combo.pack(side="left")
         ttk.Spinbox(top, from_=-127, to=255, width=5, textvariable=self.selected_effect_value).pack(side="left", padx=(3, 5))
         ttk.Label(top, text="Pattern steps").pack(side="left", padx=(10, 4))
