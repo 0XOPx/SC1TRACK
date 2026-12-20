@@ -113,6 +113,27 @@ class ProjectTests(unittest.TestCase):
             loaded = Project.load(path)
         self.assertEqual((loaded.delay_mix, loaded.reverb_mix, loaded.chorus_mix), (64, 128, 192))
 
+    def test_invalid_event_is_rejected_before_save(self):
+        project = Project.new()
+        project.set_event(1, 0, NoteEvent(note=200))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid.sc1t"
+            with self.assertRaises(ValueError):
+                project.save(path)
+            self.assertFalse(path.exists())
+
+    def test_invalid_instrument_assignment_is_rejected(self):
+        project = Project.new()
+        project.set_event(17, 0, NoteEvent(note=60, instrument=3))
+        with self.assertRaises(ValueError):
+            project.validate()
+
+    def test_invalid_automation_is_rejected(self):
+        project = Project.new()
+        project.channels[0].automation[0] = {"volume": 300}
+        with self.assertRaises(ValueError):
+            project.validate()
+
     def test_project_round_trip(self):
         project = Project.new()
         project.title = "Test Tune"
