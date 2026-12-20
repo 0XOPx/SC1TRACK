@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sc1track.model import NoteEvent, Project
+from sc1track.model import Instrument, NoteEvent, Project
 
 
 class ProjectTests(unittest.TestCase):
@@ -18,6 +18,18 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(project.channels[16].events[12].note, 69)
         project.set_event(17, 12, None)
         self.assertNotIn(12, project.channels[16].events)
+
+    def test_instruments_and_event_assignment_round_trip(self):
+        project = Project.new()
+        project.instruments.append(Instrument(name="Bright FM", algorithm=3))
+        project.set_event(17, 4, NoteEvent(note=72, instrument=1))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "instruments.sc1t"
+            project.save(path)
+            loaded = Project.load(path)
+        self.assertEqual(loaded.instruments[1].name, "Bright FM")
+        self.assertEqual(loaded.instruments[1].algorithm, 3)
+        self.assertEqual(loaded.channels[16].events[4].instrument, 1)
 
     def test_project_round_trip(self):
         project = Project.new()
