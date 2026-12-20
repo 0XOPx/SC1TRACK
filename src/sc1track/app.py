@@ -1,6 +1,9 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
+import struct
+import tempfile
+import wave
 
 from .model import Project, NoteEvent, Instrument
 from .renderer import SongRenderer
@@ -175,6 +178,9 @@ class SC1TrackApp:
         self.project = Project.new()
         self.current_page = 0
         self.selected_note = tk.IntVar(value=60)
+        self.selected_pcm_channel = tk.IntVar(value=7)
+        self.pcm_loop = tk.BooleanVar(value=False)
+        self.playback_path = None
         self.selected_instrument = tk.IntVar(value=0)
         self.tempo = tk.IntVar(value=120)
         self.status = tk.StringVar(value="Ready")
@@ -199,6 +205,8 @@ class SC1TrackApp:
         ttk.Button(top, text="New", command=self.new_project).pack(side="left", padx=3)
         ttk.Button(top, text="Open", command=self.open_project).pack(side="left", padx=3)
         ttk.Button(top, text="Save", command=self.save_project).pack(side="left", padx=3)
+        ttk.Button(top, text="Play", command=self.play_song).pack(side="left", padx=3)
+        ttk.Button(top, text="Stop", command=self.stop_song).pack(side="left", padx=3)
         ttk.Button(top, text="Export WAV", command=self.export_wav).pack(side="left", padx=3)
         ttk.Button(top, text="FM Instruments", command=self.open_instrument_editor).pack(side="left", padx=3)
         ttk.Label(top, text="Tempo").pack(side="left", padx=(16, 5))
@@ -217,8 +225,14 @@ class SC1TrackApp:
         ttk.Button(toolbar, text="Previous page", command=lambda: self.change_page(-1)).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Next page", command=lambda: self.change_page(1)).pack(side="left", padx=3)
         self.page_label = ttk.Label(toolbar, text="Page 1 / 4")
-        self.page_label.pack(side="left", padx=12)
-        ttk.Label(toolbar, text="Left-click: note / trigger    Middle-click: note-off    Right-click: erase").pack(side="right")
+        self.page_label.pack(side="left", padx=8)
+        ttk.Button(toolbar, text="New pattern", command=lambda: self.change_pattern(True)).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Clone pattern", command=lambda: self.change_pattern(True, True)).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Delete pattern", command=self.delete_pattern).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Add to song", command=self.add_pattern_to_song).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Remove from song", command=self.remove_pattern_from_song).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Automation", command=self.open_automation_editor).pack(side="left", padx=3)
+        ttk.Label(toolbar, text="Left: note    Middle: note-off    Right: erase").pack(side="right")
         container = ttk.Frame(self.root, padding=(10, 0, 10, 10))
         container.pack(fill="both", expand=True)
         self.canvas = tk.Canvas(container, bg="#17191f", highlightthickness=0)
@@ -231,10 +245,24 @@ class SC1TrackApp:
         self.canvas.pack(side="left", fill="both", expand=True)
         vertical.pack(side="right", fill="y")
         horizontal.pack(side="bottom", fill="x")
+        piano = ttk.Frame(self.root, padding=(10, 0, 10, 4))
+        piano.pack(fill="x")
+        ttk.Label(piano, text="Keyboard").pack(side="left", padx=(0, 8))
+        for key_index, key_name in enumerate(NOTE_NAMES):
+            ttk.Button(piano, text=key_name, width=4, command=lambda offset=key_index: self.selected_note.set((self.selected_note.get() // 12) * 12 + offset)).pack(side="left", padx=1)
+        pcm = ttk.Frame(self.root, padding=(10, 0, 10, 4))
+        pcm.pack(fill="x")
+        ttk.Label(pcm, text="PCM channel").pack(side="left")
+        ttk.Spinbox(pcm, from_=7, to=12, width=4, textvariable=self.selected_pcm_channel).pack(side="left", padx=5)
+        ttk.Checkbutton(pcm, text="Loop sample", variable=self.pcm_loop).pack(side="left", padx=5)
+        ttk.Button(pcm, text="Import PCM WAV", command=self.import_pcm).pack(side="left", padx=5)
         bottom = ttk.Frame(self.root, padding=10)
         bottom.pack(fill="x")
         ttk.Label(bottom, text="SC1 · 22 channels · 32,000 Hz · 8-bit DAC model").pack(side="left")
-        ttk.Label(bottom, text="PCM tracks 7–12 are reserved for sample support").pack(side="right")
+        self.arrangement_label = ttk.Label(bottom, text="")
+        self.arrangement_label.pack(side="right")
+        self._refresh_arrangement_label()
+        self.root.protocol("WM_DELETE_WINDOW", self.close_app)
 
     def refresh_instrument_choices(self):
         names = [f"{index}: {item.name}" for index, item in enumerate(self.project.instruments)]
@@ -282,14 +310,17 @@ class SC1TrackApp:
                 button.bind("<Button-3>", lambda event, channel=track.number, position=step: self.clear_note(channel, position))
                 button.grid(row=row, column=column + 1, padx=1, pady=1)
                 self.cells[(track.number, step)] = button
-        self.page_label.configure(text=f"Page {self.current_page + 1} / 4")
+        self.page_label.configure(text=f"{self.project.pattern_names[self.project.current_pattern]} · Page {self.current_page + 1} / 4")
 
     def place_note(self, channel, step):
         track = self.project.channels[channel - 1]
         if 7 <= channel <= 12:
-            self.status.set("PCM sample editing is coming in a later milestone")
-            return
-        note = None if 13 <= channel <= 16 else self.selected_note.get()
+            if not track.pcm_samples:
+                self.status.set(f"Import a WAV sample for {track.name} first")
+                return
+            note = 60
+        else:
+            note = None if 13 <= channel <= 16 else self.selected_note.get()
         existing = track.events.get(step)
         if existing is not None:
             self.project.set_event(channel, step, None)
@@ -309,8 +340,141 @@ class SC1TrackApp:
         self._refresh_grid()
 
     def change_page(self, amount):
-        self.current_page = max(0, min(3, self.current_page + amount))
+        self.current_page = max(0, min((self.project.pattern_length - 1) // 16, self.current_page + amount))
         self._refresh_grid()
+
+    def change_pattern(self, create, duplicate=False):
+        if create:
+            self.project.add_pattern(duplicate=duplicate)
+            self.current_page = 0
+            self._refresh_grid()
+            self._refresh_arrangement_label()
+            self.status.set("Created pattern")
+        else:
+            self.project.select_pattern(max(0, min(len(self.project.pattern_names) - 1, self.project.current_pattern + 1)))
+            self._refresh_grid()
+
+    def delete_pattern(self):
+        if len(self.project.pattern_names) <= 1:
+            messagebox.showwarning("Cannot delete", "A project must contain at least one pattern.")
+            return
+        self.project.delete_pattern()
+        self.current_page = 0
+        self._refresh_grid()
+        self._refresh_arrangement_label()
+
+    def add_pattern_to_song(self):
+        self.project.add_to_song_order()
+        self._refresh_arrangement_label()
+        self.status.set("Added pattern to song arrangement")
+
+    def remove_pattern_from_song(self):
+        self.project.remove_from_song_order()
+        self._refresh_arrangement_label()
+        self.status.set("Removed final arrangement entry")
+
+    def _refresh_arrangement_label(self):
+        names = [self.project.pattern_names[index] for index in self.project.song_order]
+        self.arrangement_label.configure(text="Song: " + " → ".join(names))
+
+    def import_pcm(self):
+        path = filedialog.askopenfilename(filetypes=[("PCM WAV", "*.wav"), ("All files", "*.*")])
+        if not path:
+            return
+        try:
+            with wave.open(path, "rb") as source:
+                channels = source.getnchannels()
+                width = source.getsampwidth()
+                rate = source.getframerate()
+                frames = source.getnframes()
+                if width not in (1, 2):
+                    raise ValueError("Only 8-bit and 16-bit PCM WAV files are supported.")
+                if not 8000 <= rate <= 32000:
+                    raise ValueError("SC1 PCM sample rates must be between 8000 and 32000 Hz.")
+                raw = source.readframes(frames)
+            values = []
+            frame_width = width * channels
+            for offset in range(0, len(raw), frame_width):
+                frame = raw[offset:offset + frame_width]
+                samples = []
+                for channel_index in range(channels):
+                    sample_bytes = frame[channel_index * width:(channel_index + 1) * width]
+                    sample = sample_bytes[0] - 128 if width == 1 else int.from_bytes(sample_bytes, "little", signed=True) // 256
+                    samples.append(sample * 256)
+                values.append(sum(samples) // len(samples))
+            track = self.project.channels[self.selected_pcm_channel.get() - 1]
+            track.pcm_samples = values
+            track.pcm_sample_rate = rate
+            track.pcm_loop = self.pcm_loop.get()
+            track.pcm_loop_start = 0
+            track.pcm_loop_end = len(values)
+            self.status.set(f"Imported {Path(path).name} into {track.name}")
+            self._refresh_grid()
+        except Exception as error:
+            messagebox.showerror("PCM import failed", str(error))
+
+    def open_automation_editor(self):
+        window = tk.Toplevel(self.root)
+        window.title("SC1TRACK · Channel Automation")
+        window.geometry("420x280")
+        body = ttk.Frame(window, padding=14)
+        body.pack(fill="both", expand=True)
+        channel_var = tk.IntVar(value=1)
+        step_var = tk.IntVar(value=0)
+        volume_var = tk.IntVar(value=255)
+        pan_var = tk.IntVar(value=128)
+        ttk.Label(body, text="Channel (1–22)").grid(row=0, column=0, sticky="w", pady=5)
+        ttk.Spinbox(body, from_=1, to=22, textvariable=channel_var, width=10).grid(row=0, column=1, sticky="w")
+        ttk.Label(body, text="Step (0–63)").grid(row=1, column=0, sticky="w", pady=5)
+        ttk.Spinbox(body, from_=0, to=self.project.pattern_length - 1, textvariable=step_var, width=10).grid(row=1, column=1, sticky="w")
+        ttk.Label(body, text="Volume (0–255)").grid(row=2, column=0, sticky="w", pady=5)
+        ttk.Spinbox(body, from_=0, to=255, textvariable=volume_var, width=10).grid(row=2, column=1, sticky="w")
+        ttk.Label(body, text="Pan (0 left, 128 center, 255 right)").grid(row=3, column=0, sticky="w", pady=5)
+        ttk.Spinbox(body, from_=0, to=255, textvariable=pan_var, width=10).grid(row=3, column=1, sticky="w")
+        def apply():
+            track = self.project.channels[channel_var.get() - 1]
+            track.automation[step_var.get()] = {"volume": volume_var.get(), "pan": pan_var.get()}
+            self.status.set(f"Automation set on {track.name}, step {step_var.get()}")
+        def clear():
+            track = self.project.channels[channel_var.get() - 1]
+            track.automation.pop(step_var.get(), None)
+            self.status.set(f"Automation cleared on {track.name}, step {step_var.get()}")
+        ttk.Button(body, text="Apply", command=apply).grid(row=4, column=0, pady=12)
+        ttk.Button(body, text="Clear step", command=clear).grid(row=4, column=1, pady=12)
+
+    def play_song(self):
+        try:
+            self.update_tempo()
+            if self.instrument_editor is not None and self.instrument_editor.window.winfo_exists():
+                self.instrument_editor.apply_changes()
+            self.stop_song()
+            temporary = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
+            self.playback_path = temporary.name
+            temporary.close()
+            SongRenderer(self.project).export_wav(self.playback_path)
+            import winsound
+            winsound.PlaySound(self.playback_path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+            self.status.set("Playing arrangement")
+        except Exception as error:
+            messagebox.showerror("Playback failed", str(error))
+
+    def stop_song(self):
+        try:
+            import winsound
+            winsound.PlaySound(None, winsound.SND_PURGE)
+        except Exception:
+            pass
+        if self.playback_path:
+            try:
+                Path(self.playback_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+            self.playback_path = None
+        self.status.set("Stopped")
+
+    def close_app(self):
+        self.stop_song()
+        self.root.destroy()
 
     def update_tempo(self):
         try:
@@ -325,6 +489,7 @@ class SC1TrackApp:
                 self.instrument_editor = None
             self.project = Project.new()
             self.current_page = 0
+            self._refresh_arrangement_label()
             self.tempo.set(self.project.tempo)
             self.selected_instrument.set(0)
             self.refresh_instrument_choices()
@@ -341,6 +506,8 @@ class SC1TrackApp:
                 self.instrument_editor = None
             self.project = Project.load(path)
             self.tempo.set(self.project.tempo)
+            self.current_page = 0
+            self._refresh_arrangement_label()
             self.current_page = 0
             self.selected_instrument.set(0)
             self.refresh_instrument_choices()
