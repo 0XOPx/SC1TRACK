@@ -89,6 +89,19 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(loaded.channels[6].pcm_sample_rate, 22050)
         self.assertTrue(loaded.channels[6].pcm_loop)
 
+    def test_event_effect_round_trip(self):
+        project = Project.new()
+        project.set_event(1, 0, NoteEvent(note=60, effect="pitch", effect_value=7))
+        project.set_event(2, 1, NoteEvent(note=64, effect="pan", effect_value=220))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "effects.sc1t"
+            project.save(path)
+            loaded = Project.load(path)
+        self.assertEqual(loaded.channels[0].events[0].effect, "pitch")
+        self.assertEqual(loaded.channels[0].events[0].effect_value, 7)
+        self.assertEqual(loaded.channels[1].events[1].effect, "pan")
+        self.assertEqual(loaded.channels[1].events[1].effect_value, 220)
+
     def test_project_round_trip(self):
         project = Project.new()
         project.title = "Test Tune"
