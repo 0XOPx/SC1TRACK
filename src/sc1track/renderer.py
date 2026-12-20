@@ -4,6 +4,7 @@ from pathlib import Path
 from moonlight_sc1 import SC1
 
 from .model import Project
+from .effects import StereoEffects
 
 
 OUTPUT_RATE = 32000
@@ -20,6 +21,7 @@ class SongRenderer:
         self.chip.set_output_mode("stereo")
         self.modulations = {}
         self._configure_channels()
+        self.effects = StereoEffects(project.delay_mix, project.reverb_mix, project.chorus_mix)
 
     def _configure_channels(self):
         for track in self.project.channels:
@@ -169,7 +171,7 @@ class SongRenderer:
         return output
 
     def export_wav(self, path: str | Path, repeats=1):
-        frames = self.render(repeats)
+        frames = self.effects.process(self.render(repeats))
         with wave.open(str(path), "wb") as output:
             output.setnchannels(2)
             output.setsampwidth(2)
