@@ -10,7 +10,8 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - Song arrangement order with repeated pattern entries
 - Per-channel volume, stereo pan, and pulse duty configuration
 - Per-note event volume
-- Per-event pitch offset, pan, and volume commands
+- Per-event pitch offset, pan, volume, vibrato, tremolo, and arpeggio commands
+- Integer stereo master delay, reverb, and chorus processing with adjustable mix levels
 - Per-step channel volume and pan automation
 - Eight FM algorithms
 - Four independently configurable FM operators per instrument
@@ -69,6 +70,10 @@ Set pattern length from 1 to 256 steps. Use **New pattern** to create an empty p
 
 WAV export and playback follow the song arrangement rather than exporting only the currently selected pattern.
 
+## Master effects
+
+Open **Master FX** to set delay, reverb, and chorus mix levels from 0 to 255. These are tracker-side stereo master effects applied to rendered WAV exports and playback. Their timing and feedback values are software effect defaults, not confirmed SC1 hardware register specifications.
+
 ## Event effects
 
 Choose an event effect in the main toolbar before placing a note. `PITCH` applies a semitone offset from -127 to +127, `PAN` sets the event pan from 0 (left) to 255 (right), and `VOLUME` sets event volume from 0 to 255. `NONE` uses the event velocity and channel pan defaults.
@@ -86,6 +91,6 @@ SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store
 - Playback currently renders the arrangement to a temporary WAV and uses Windows asynchronous WAV playback; it is not a low-latency live audio engine.
 - PCM editing is currently limited to importing a WAV, choosing a PCM channel, and enabling full-sample looping. Custom loop-point editing and waveform editing are not yet available.
 - Automation currently supports per-step volume and pan values. Curves, interpolation, pitch automation, and recording automation are not implemented.
-- Reverb, chorus, delay, vibrato, tremolo, and arpeggio processing are not yet connected to the SC1 emulator's signal path.
+- Master delay, reverb, and chorus are tracker-side stereo processing, not per-channel SC1 hardware effects. Their parameters are software defaults rather than confirmed hardware specifications.
 - FM6's special 4-bit PCM hardware quirk is not yet exposed in the tracker.
 - Tests are included and run through GitHub Actions on pushes and pull requests. A green run must be confirmed in the Actions tab before treating a change as verified.
