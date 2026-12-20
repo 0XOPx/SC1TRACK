@@ -1,11 +1,8 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
-import os
-import sys
-import tempfile
 
-from .model import Project, NoteEvent, CHANNEL_NAMES
+from .model import Project, NoteEvent
 from .renderer import SongRenderer
 
 
@@ -63,7 +60,7 @@ class SC1TrackApp:
         ttk.Button(toolbar, text="Next page", command=lambda: self.change_page(1)).pack(side="left", padx=3)
         self.page_label = ttk.Label(toolbar, text="Page 1 / 4")
         self.page_label.pack(side="left", padx=12)
-        ttk.Label(toolbar, text="Click a cell to place a note. Right-click to clear it.").pack(side="right")
+        ttk.Label(toolbar, text="Left-click: note / trigger    Middle-click: note-off    Right-click: erase").pack(side="right")
 
         container = ttk.Frame(self.root, padding=(10, 0, 10, 10))
         container.pack(fill="both", expand=True)
@@ -99,7 +96,7 @@ class SC1TrackApp:
                 event = track.events.get(step)
                 text = "·"
                 if event is not None:
-                    text = "—" if event.note is None else note_label(event.note)
+                    text = "OFF" if event.note is None and not 13 <= track.number <= 16 else "NOI" if 13 <= track.number <= 16 else note_label(event.note)
                 button = tk.Button(
                     self.grid_frame,
                     text=text,
@@ -111,6 +108,7 @@ class SC1TrackApp:
                     activebackground="#596b91",
                     command=lambda channel=track.number, position=step: self.place_note(channel, position),
                 )
+                button.bind("<Button-2>", lambda event, channel=track.number, position=step: self.place_note_off(channel, position))
                 button.bind("<Button-3>", lambda event, channel=track.number, position=step: self.clear_note(channel, position))
                 button.grid(row=row, column=column + 1, padx=1, pady=1)
                 self.cells[(track.number, step)] = button
@@ -127,6 +125,12 @@ class SC1TrackApp:
             self.project.set_event(channel, step, None)
         else:
             self.project.set_event(channel, step, NoteEvent(note=note))
+        self._refresh_grid()
+
+    def place_note_off(self, channel, step):
+        if 7 <= channel <= 12 or 13 <= channel <= 16:
+            return
+        self.project.set_event(channel, step, NoteEvent(note=None))
         self._refresh_grid()
 
     def clear_note(self, channel, step):
