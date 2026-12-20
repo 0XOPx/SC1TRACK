@@ -174,7 +174,11 @@ class WindowsAudioOutput:
                     self.error = OSError(f"Windows audio output could not close (code {result})")
                 self.handle = ctypes.c_void_p()
             if recording is not None:
-                recording.close()
+                try:
+                    recording.close()
+                except Exception as error:
+                    if self.error is None:
+                        self.error = error
             self.finished_event.set()
 
     def stop(self):
