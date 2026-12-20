@@ -5,10 +5,11 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 ## Features
 
 - 22-channel SC1 layout: pulse, triangle, sawtooth, PCM16, noise, and six 4-operator FM voices
-- 64-step default patterns displayed as 16-step pages
-- Pattern bank with create, clone, and delete operations
+- Adjustable 1–256-step patterns displayed as 16-step pages
+- Pattern bank with create, clone, rename, and delete operations
 - Song arrangement order with repeated pattern entries
-- Per-channel volume and stereo pan
+- Per-channel volume, stereo pan, and pulse duty configuration
+- Per-note event volume
 - Per-step channel volume and pan automation
 - Eight FM algorithms
 - Four independently configurable FM operators per instrument
@@ -17,7 +18,7 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - PCM WAV import for dedicated channels 7–12
 - 8-bit and 16-bit PCM WAV source import, converted to signed 16-bit sample data
 - PCM sample-rate validation from 8 kHz through 32 kHz
-- Optional full-sample looping
+- Optional PCM looping with editable loop start and end boundaries
 - Noise trigger gating per tracker step
 - On-screen note keyboard
 - Windows playback controls using the built-in Windows sound API
@@ -63,13 +64,13 @@ Select an FM instrument in the main toolbar before placing notes on channels 17�
 
 ## Patterns and arrangement
 
-Use **New pattern** to create an empty pattern, **Clone pattern** to duplicate the current pattern, and the pattern navigation buttons to switch between patterns. **Add to song** appends the current pattern to the arrangement. Repeated entries are supported. **Remove from song** removes the final arrangement entry.
+Set pattern length from 1 to 256 steps. Use **New pattern** to create an empty pattern, **Clone pattern** to duplicate the current pattern, **Rename pattern** to rename it, and the pattern navigation buttons to switch between patterns. **Add to song** appends the current pattern to the arrangement. Repeated entries are supported. **Remove from song** removes the final arrangement entry.
 
 WAV export and playback follow the song arrangement rather than exporting only the currently selected pattern.
 
 ## Automation
 
-The Automation window sets per-step channel volume and pan values. Values are applied at the start of the selected step and return to the channel defaults at the next step unless another automation point is present.
+The Channel Setup window configures base channel volume, pan, and pulse duty. The Automation window sets per-step channel volume and pan values. Values are applied at the start of the selected step and return to the channel defaults at the next step unless another automation point is present.
 
 ## Project format
 
