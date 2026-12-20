@@ -326,7 +326,7 @@ class SC1TrackApp:
             for column in range(16):
                 step = self.current_page * 16 + column
                 event = track.events.get(step)
-                text = "·"
+                text = "·" if step < self.project.pattern_length else ""
                 if event is not None:
                     text = "OFF" if event.note is None and not 13 <= track.number <= 16 else "NOI" if 13 <= track.number <= 16 else note_label(event.note)
                 button = tk.Button(
