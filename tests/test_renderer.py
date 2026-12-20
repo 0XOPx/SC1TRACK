@@ -62,6 +62,13 @@ class RendererTests(unittest.TestCase):
             self.assertEqual(len(output), len(source))
             self.assertNotEqual(output, source)
 
+    def test_render_chunks_yield_one_pattern_step_at_a_time(self):
+        project = Project.new()
+        project.pattern_length = 3
+        chunks = list(SongRenderer(project).render_chunks())
+        self.assertEqual(len(chunks), 3)
+        self.assertEqual([len(chunk) for chunk in chunks], [4000, 4000, 4000])
+
     def test_wav_export_creates_valid_stereo_file(self):
         project = Project.new()
         project.pattern_length = 1
