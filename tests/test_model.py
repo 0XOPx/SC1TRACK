@@ -62,6 +62,18 @@ class ProjectTests(unittest.TestCase):
         loaded.select_pattern(2)
         self.assertNotIn(0, loaded.channels[0].events)
 
+    def test_deleting_an_earlier_pattern_preserves_selection(self):
+        project = Project.new()
+        project.set_event(1, 0, NoteEvent(note=60))
+        project.add_pattern(name="Second")
+        project.set_event(1, 0, NoteEvent(note=64))
+        project.add_pattern(name="Third")
+        project.set_event(1, 0, NoteEvent(note=67))
+        project.delete_pattern(0)
+        self.assertEqual(project.current_pattern, 1)
+        self.assertEqual(project.pattern_names, ["Second", "Third"])
+        self.assertEqual(project.channels[0].events[0].note, 67)
+
     def test_pcm_sample_metadata_round_trip(self):
         project = Project.new()
         track = project.channels[6]
