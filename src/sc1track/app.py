@@ -209,7 +209,8 @@ class SC1TrackApp:
         ttk.Label(top, text="Note").pack(side="left", padx=(12, 5))
         ttk.Spinbox(top, from_=0, to=127, width=6, textvariable=self.selected_note).pack(side="left")
         ttk.Label(top, text="FM instrument").pack(side="left", padx=(12, 5))
-        self.instrument_combo = ttk.Combobox(top, state="readonly", width=16, textvariable=tk.StringVar())
+        self.instrument_choice = tk.StringVar()
+        self.instrument_combo = ttk.Combobox(top, state="readonly", width=16, textvariable=self.instrument_choice)
         self.instrument_combo.pack(side="left")
         self.instrument_combo.bind("<<ComboboxSelected>>", self._select_instrument)
         ttk.Label(top, textvariable=self.status).pack(side="right")
@@ -322,6 +323,9 @@ class SC1TrackApp:
 
     def new_project(self):
         if messagebox.askyesno("New project", "Create a new SC1TRACK project? Unsaved changes will be lost."):
+            if self.instrument_editor is not None and self.instrument_editor.window.winfo_exists():
+                self.instrument_editor.window.destroy()
+                self.instrument_editor = None
             self.project = Project.new()
             self.current_page = 0
             self.tempo.set(self.project.tempo)
@@ -335,6 +339,9 @@ class SC1TrackApp:
         if not path:
             return
         try:
+            if self.instrument_editor is not None and self.instrument_editor.window.winfo_exists():
+                self.instrument_editor.window.destroy()
+                self.instrument_editor = None
             self.project = Project.load(path)
             self.tempo.set(self.project.tempo)
             self.current_page = 0
