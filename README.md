@@ -24,7 +24,7 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - Optional PCM looping with editable loop start and end boundaries
 - Noise trigger gating per tracker step
 - On-screen note keyboard
-- Windows playback controls using the built-in Windows sound API
+- Buffered stereo playback through the Windows waveOut audio API
 - JSON project save/load with the `.sc1t` extension
 - 32 kHz stereo WAV export through the Moonlight SC1 emulator
 - Tkinter desktop interface
@@ -96,7 +96,7 @@ SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store
 
 ## Current limitations
 
-- Playback currently renders the arrangement to a temporary WAV and uses Windows asynchronous WAV playback; it is not a low-latency live audio engine.
+- Playback renders the arrangement before sending buffered stereo blocks to the Windows audio device. It is device-buffered playback, not live synthesis during sequencing.
 - PCM editing includes destructive trim-to-loop-points and normalization; there is not yet a graphical waveform editor.
 - Automation currently supports per-step volume and pan values. Curves, interpolation, pitch automation, and recording automation are not implemented.
 - Master delay, reverb, and chorus are tracker-side stereo processing, not per-channel SC1 hardware effects. Their parameters are software defaults rather than confirmed hardware specifications.
