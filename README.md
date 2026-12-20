@@ -24,7 +24,7 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - Optional PCM looping with editable loop start and end boundaries
 - Noise trigger gating per tracker step
 - On-screen note keyboard
-- Buffered stereo playback through the Windows waveOut audio API
+- Queued double-buffer stereo playback through the Windows waveOut audio API
 - JSON project save/load with the `.sc1t` extension
 - 32 kHz stereo WAV export through the Moonlight SC1 emulator
 - Tkinter desktop interface
@@ -78,10 +78,6 @@ WAV export and playback follow the song arrangement rather than exporting only t
 
 Open **Master FX** to set delay, reverb, and chorus mix levels from 0 to 255. These are tracker-side stereo master effects applied to rendered WAV exports and playback. Their timing and feedback values are software effect defaults, not confirmed SC1 hardware register specifications.
 
-## Master effects
-
-Open **Master FX** to set delay, reverb, and chorus mix levels from 0 to 255. These are tracker-side stereo master effects applied to rendered WAV exports and playback. Their timing and feedback values are software effect defaults, not confirmed SC1 hardware register specifications.
-
 ## Event effects
 
 Choose an event effect in the main toolbar before placing a note. `PITCH` applies a semitone offset from -127 to +127, `PAN` sets the event pan from 0 (left) to 255 (right), and `VOLUME` sets event volume from 0 to 255. `NONE` uses the event velocity and channel pan defaults.
@@ -96,8 +92,8 @@ SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store
 
 ## Current limitations
 
-- Playback renders the arrangement before sending buffered stereo blocks to the Windows audio device. It is device-buffered playback, not live synthesis during sequencing.
-- PCM editing includes destructive trim-to-loop-points and normalization; there is not yet a graphical waveform editor.
+- Playback renders the arrangement before sending queued stereo blocks to the Windows audio device. Two device buffers are kept queued to reduce gaps between chunks; this is not live synthesis during sequencing.
+- PCM editing includes a basic waveform display, clickable loop-point selection, destructive trimming, normalization, and sample clearing. It is not a full non-destructive audio editor.
 - Automation currently supports per-step volume and pan values. Curves, interpolation, pitch automation, and recording automation are not implemented.
 - Master delay, reverb, and chorus are tracker-side stereo processing, not per-channel SC1 hardware effects. Their parameters are software defaults rather than confirmed hardware specifications.
 - FM6's special 4-bit PCM hardware quirk is not yet exposed in the tracker.
