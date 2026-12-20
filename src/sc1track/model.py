@@ -84,6 +84,9 @@ class Project:
     pattern_data: list[list[dict[int, NoteEvent]]] = field(default_factory=list)
     current_pattern: int = 0
     song_order: list[int] = field(default_factory=lambda: [0])
+    delay_mix: int = 0
+    reverb_mix: int = 0
+    chorus_mix: int = 0
 
     @classmethod
     def new(cls):
@@ -180,6 +183,9 @@ class Project:
             pattern_names=list(data.get("pattern_names", ["Pattern 01"])),
             current_pattern=int(data.get("current_pattern", 0)),
             song_order=[int(item) for item in data.get("song_order", [0])],
+            delay_mix=int(data.get("delay_mix", 0)),
+            reverb_mix=int(data.get("reverb_mix", 0)),
+            chorus_mix=int(data.get("chorus_mix", 0)),
         )
         project.channels = []
         for item in data.get("channels", []):
@@ -240,6 +246,8 @@ class Project:
             raise ValueError("Pattern metadata does not match pattern data")
         if any(len(pattern) != 22 for pattern in project.pattern_data):
             raise ValueError("Every pattern must contain exactly 22 channel tracks")
+        if any(not 0 <= value <= 255 for value in (project.delay_mix, project.reverb_mix, project.chorus_mix)):
+            raise ValueError("Master effect levels must be between 0 and 255")
         if not 20 <= project.tempo <= 300:
             raise ValueError("Tempo must be between 20 and 300 BPM")
         if not 1 <= project.pattern_length <= 256:
