@@ -18,6 +18,7 @@ class SongRenderer:
         self.project = project
         self.chip = SC1()
         self.chip.set_output_mode("stereo")
+        self.modulations = {}
         self._configure_channels()
 
     def _configure_channels(self):
@@ -77,6 +78,10 @@ class SongRenderer:
         else:
             channel.set_pan(track.pan)
         channel.set_volume(track.volume * volume // 255)
+        if event.effect in ("vibrato", "tremolo", "arpeggio") and event.note is not None:
+            self.modulations[number] = {"kind": event.effect, "value": max(0, min(255, event.effect_value)), "note": event.note, "volume": track.volume * volume // 255, "phase": 0}
+        else:
+            self.modulations.pop(number, None)
         if 7 <= number <= 12:
             if event.note is None:
                 channel.stop()
@@ -88,6 +93,7 @@ class SongRenderer:
             channel.enabled = True
             return
         if event.note is None:
+            self.modulations.pop(number, None)
             self._stop_channel(number)
             return
         frequency = midi_frequency(max(0, min(127, event.note + pitch)))
@@ -97,6 +103,38 @@ class SongRenderer:
             return
         channel.set_frequency(frequency)
         channel.enabled = True
+
+    def _apply_modulations(self, step_frames):
+        period = max(24, step_frames // 2)
+        for number, state in tuple(self.modulations.items()):
+            phase = state["phase"] % period
+            kind = state["kind"]
+            value = state["value"]
+            note = state["note"]
+            if kind == "vibrato":
+                half = max(1, period // 2)
+                triangle = phase if phase < half else period - phase
+                offset = (triangle * 2 * value // max(1, half) - value) * 12 // 255
+                frequency = midi_frequency(max(0, min(127, note + offset)))
+                if number >= 17:
+                    self.chip.fm_channel(number).set_frequency(frequency)
+                else:
+                    self.chip.channel(number).set_frequency(frequency)
+            elif kind == "arpeggio":
+                segment = phase * 3 // period
+                offset = (0, value * 12 // 255, value * 24 // 255)[min(2, segment)]
+                frequency = midi_frequency(max(0, min(127, note + offset)))
+                if number >= 17:
+                    self.chip.fm_channel(number).set_frequency(frequency)
+                else:
+                    self.chip.channel(number).set_frequency(frequency)
+            elif kind == "tremolo":
+                half = max(1, period // 2)
+                triangle = phase if phase < half else period - phase
+                amount = triangle * 2 * value // max(1, half)
+                attenuation = max(0, 255 - amount)
+                self.chip.channel(number).set_volume(state["volume"] * attenuation // 255)
+            state["phase"] += 1
 
     def _render_pattern(self, pattern_index):
         step_frames = OUTPUT_RATE * 60 // (self.project.tempo * 4)
@@ -117,7 +155,9 @@ class SongRenderer:
                 event = pattern[track.number - 1].get(step)
                 if event is not None:
                     self._start_event(track, event)
-            output.extend(self.chip.render(step_frames))
+            for _ in range(step_frames):
+                self._apply_modulations(step_frames)
+                output.extend(self.chip.render(1))
         return output
 
     def render(self, repeats=1):
