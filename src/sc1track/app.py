@@ -300,6 +300,7 @@ class SC1TrackApp:
         ttk.Button(pcm, text="Trim to loop points", command=self.trim_pcm).pack(side="left", padx=3)
         ttk.Button(pcm, text="Normalize", command=self.normalize_pcm).pack(side="left", padx=3)
         ttk.Button(pcm, text="Clear sample", command=self.clear_pcm).pack(side="left", padx=3)
+        ttk.Button(pcm, text="Waveform", command=self.open_pcm_waveform).pack(side="left", padx=3)
         bottom = ttk.Frame(self.root, padding=10)
         bottom.pack(fill="x")
         ttk.Label(bottom, text="SC1 · 22 channels · 32,000 Hz · 8-bit DAC model").pack(side="left")
@@ -486,6 +487,64 @@ class SC1TrackApp:
             self.pcm_loop_end.set(track.pcm_loop_end or len(track.pcm_samples))
         except (tk.TclError, IndexError):
             return
+
+    def open_pcm_waveform(self):
+        try:
+            track = self.project.channels[self.selected_pcm_channel.get() - 1]
+            if not track.pcm_samples:
+                self.status.set("No PCM sample loaded")
+                return
+            window = tk.Toplevel(self.root)
+            window.title(f"SC1TRACK · {track.name} Waveform")
+            window.geometry("940x390")
+            body = ttk.Frame(window, padding=12)
+            body.pack(fill="both", expand=True)
+            canvas = tk.Canvas(body, width=900, height=270, bg="#11151c", highlightthickness=0)
+            canvas.pack(fill="both", expand=True)
+            width = 900
+            height = 270
+            middle = height // 2
+            canvas.create_line(0, middle, width, middle, fill="#454d5c")
+            count = len(track.pcm_samples)
+            for x in range(width):
+                start = x * count // width
+                end = max(start + 1, (x + 1) * count // width)
+                segment = track.pcm_samples[start:min(count, end)]
+                if not segment:
+                    continue
+                low = min(segment)
+                high = max(segment)
+                top = middle - high * (middle - 8) // 32768
+                bottom = middle - low * (middle - 8) // 32768
+                canvas.create_line(x, top, x, bottom, fill="#83b5ff")
+            start_value = self.pcm_loop_start.get()
+            end_value = self.pcm_loop_end.get() or count
+            start_line = canvas.create_line(start_value * width // count, 0, start_value * width // count, height, fill="#f2c14e", width=2)
+            end_line = canvas.create_line(end_value * width // count, 0, end_value * width // count, height, fill="#e87979", width=2)
+            selection = tk.StringVar(value="Left click: loop start · Right click: loop end")
+            ttk.Label(body, textvariable=selection).pack(anchor="w", pady=6)
+            def set_start(event):
+                value = max(0, min(count, event.x * count // width))
+                self.pcm_loop_start.set(value)
+                selection.set(f"Loop start: {value} samples")
+                canvas.coords(start_line, value * width // count, 0, value * width // count, height)
+            def set_end(event):
+                value = max(0, min(count, event.x * count // width))
+                self.pcm_loop_end.set(value)
+                selection.set(f"Loop end: {value} samples")
+                canvas.coords(end_line, value * width // count, 0, value * width // count, height)
+            canvas.bind("<Button-1>", set_start)
+            canvas.bind("<Button-3>", set_end)
+            buttons = ttk.Frame(body)
+            buttons.pack(fill="x", pady=(8, 0))
+            def apply_and_close():
+                self.apply_pcm_settings()
+                window.destroy()
+            ttk.Button(buttons, text="Apply loop points", command=apply_and_close).pack(side="left")
+            ttk.Button(buttons, text="Trim to selection", command=lambda: (self.trim_pcm(), window.destroy())).pack(side="left", padx=6)
+            ttk.Button(buttons, text="Close", command=window.destroy).pack(side="right")
+        except (tk.TclError, IndexError) as error:
+            self.status.set(str(error))
 
     def trim_pcm(self):
         try:
