@@ -73,6 +73,7 @@ class SongRenderer:
             if event.note is None:
                 channel.stop()
             else:
+                channel.stop()
                 channel.play()
             return
         if 13 <= number <= 16:
