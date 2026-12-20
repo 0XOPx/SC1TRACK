@@ -32,6 +32,16 @@ class RendererTests(unittest.TestCase):
         self.assertEqual(len(frames), 4000)
         self.assertTrue(any(left or right for left, right in frames))
 
+    def test_event_pitch_pan_and_volume_effects_render(self):
+        project = Project.new()
+        project.pattern_length = 2
+        project.set_event(1, 0, NoteEvent(note=60, effect="pitch", effect_value=5))
+        project.set_event(2, 0, NoteEvent(note=64, effect="pan", effect_value=230))
+        project.set_event(3, 1, NoteEvent(note=67, effect="volume", effect_value=128))
+        frames = SongRenderer(project).render()
+        self.assertEqual(len(frames), 8000)
+        self.assertTrue(any(left or right for left, right in frames))
+
     def test_fm_channel_is_rendered(self):
         project = Project.new()
         project.pattern_length = 1
