@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -144,9 +145,9 @@ class ProjectTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "corrupt.sc1t"
             project.save(path)
-            data = __import__("json").loads(path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
             data["pattern_data"][0][0]["0"] = {"note": 200, "instrument": 0, "volume": 255, "effect": "", "effect_value": 0}
-            path.write_text(__import__("json").dumps(data), encoding="utf-8")
+            path.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaises(ValueError):
                 Project.load(path)
 
