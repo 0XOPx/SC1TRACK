@@ -224,6 +224,7 @@ class SC1TrackApp:
         ttk.Button(top, text="Play", command=self.play_song).pack(side="left", padx=3)
         ttk.Button(top, text="Stop", command=self.stop_song).pack(side="left", padx=3)
         ttk.Button(top, text="Export WAV", command=self.export_wav).pack(side="left", padx=3)
+        ttk.Button(top, text="Record WAV", command=self.record_wav).pack(side="left", padx=3)
         ttk.Button(top, text="FM Instruments", command=self.open_instrument_editor).pack(side="left", padx=3)
         ttk.Label(top, text="Tempo").pack(side="left", padx=(16, 5))
         ttk.Spinbox(top, from_=20, to=300, width=6, textvariable=self.tempo, command=self.update_tempo).pack(side="left")
@@ -725,6 +726,17 @@ class SC1TrackApp:
         ttk.Button(body, text="Clear step", command=clear).grid(row=4, column=1, pady=12)
 
     def play_song(self):
+        self._start_playback()
+
+    def record_wav(self):
+        path = filedialog.asksaveasfilename(
+            defaultextension=".wav",
+            filetypes=[("Wave audio", "*.wav")],
+        )
+        if path:
+            self._start_playback(record_path=path)
+
+    def _start_playback(self, record_path=None):
         try:
             from .audio_output import WindowsAudioOutput
             self.update_tempo()
@@ -734,8 +746,11 @@ class SC1TrackApp:
             renderer = SongRenderer(self.project)
             frames = renderer.effects.process(renderer.render())
             self.audio_output = WindowsAudioOutput()
-            self.audio_output.play(frames)
-            self.status.set("Playing through Windows audio output")
+            self.audio_output.play(frames, record_path=record_path)
+            if record_path:
+                self.status.set(f"Playing and recording to {Path(record_path).name}")
+            else:
+                self.status.set("Playing through Windows audio output")
             self.root.after(100, self._check_playback, self.audio_output)
         except Exception as error:
             messagebox.showerror("Playback failed", str(error))
