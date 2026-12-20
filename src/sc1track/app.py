@@ -230,7 +230,9 @@ class SC1TrackApp:
         ttk.Label(top, text="Velocity").pack(side="left", padx=(10, 4))
         ttk.Spinbox(top, from_=0, to=255, width=5, textvariable=self.selected_event_volume).pack(side="left")
         ttk.Label(top, text="Pattern steps").pack(side="left", padx=(10, 4))
-        ttk.Spinbox(top, from_=1, to=256, width=5, textvariable=self.pattern_length_value, command=self.update_pattern_length).pack(side="left")
+        pattern_length_spin = ttk.Spinbox(top, from_=1, to=256, width=5, textvariable=self.pattern_length_value, command=self.update_pattern_length)
+        pattern_length_spin.pack(side="left")
+        pattern_length_spin.bind("<FocusOut>", lambda event: self.update_pattern_length())
         ttk.Label(top, text="FM instrument").pack(side="left", padx=(10, 5))
         self.instrument_choice = tk.StringVar()
         self.instrument_combo = ttk.Combobox(top, state="readonly", width=16, textvariable=self.instrument_choice)
@@ -493,8 +495,13 @@ class SC1TrackApp:
         try:
             value = max(1, min(256, self.pattern_length_value.get()))
             self.project.pattern_length = value
-            for track in self.project.channels:
-                track.events = {step: event for step, event in track.events.items() if step < value}
+            for pattern in self.project.pattern_data:
+                for channel_events in pattern:
+                    for step in list(channel_events):
+                        if step >= value:
+                            del channel_events[step]
+            for index, track in enumerate(self.project.channels):
+                track.events = dict(self.project.pattern_data[self.project.current_pattern][index])
                 track.automation = {step: settings for step, settings in track.automation.items() if step < value}
             self.project.store_pattern()
             self.current_page = min(self.current_page, (value - 1) // 16)
@@ -532,7 +539,8 @@ class SC1TrackApp:
             track.pan = max(0, min(255, pan_var.get()))
             if track.number in (1, 2):
                 if duty_var.get() not in (12, 13, 25, 35):
-                    raise ValueError("Pulse duty must be 12, 13, 25, or 35")
+                    self.status.set("Pulse duty must be 12, 13, 25, or 35")
+                    return
                 track.duty = duty_var.get()
             self.status.set(f"Updated {track.name}")
         ttk.Button(body, text="Apply", command=apply).grid(row=4, column=0, pady=12)
