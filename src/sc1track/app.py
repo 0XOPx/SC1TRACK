@@ -188,6 +188,8 @@ class SC1TrackApp:
         self.project = Project.new()
         self.current_page = 0
         self.selected_note = tk.IntVar(value=60)
+        self.selected_event_volume = tk.IntVar(value=255)
+        self.pattern_length_value = tk.IntVar(value=64)
         self.selected_pcm_channel = tk.IntVar(value=7)
         self.pcm_loop = tk.BooleanVar(value=False)
         self.pcm_loop_start = tk.IntVar(value=0)
@@ -225,7 +227,11 @@ class SC1TrackApp:
         ttk.Spinbox(top, from_=20, to=300, width=6, textvariable=self.tempo, command=self.update_tempo).pack(side="left")
         ttk.Label(top, text="Note").pack(side="left", padx=(12, 5))
         ttk.Spinbox(top, from_=0, to=127, width=6, textvariable=self.selected_note).pack(side="left")
-        ttk.Label(top, text="FM instrument").pack(side="left", padx=(12, 5))
+        ttk.Label(top, text="Velocity").pack(side="left", padx=(10, 4))
+        ttk.Spinbox(top, from_=0, to=255, width=5, textvariable=self.selected_event_volume).pack(side="left")
+        ttk.Label(top, text="Pattern steps").pack(side="left", padx=(10, 4))
+        ttk.Spinbox(top, from_=1, to=256, width=5, textvariable=self.pattern_length_value, command=self.update_pattern_length).pack(side="left")
+        ttk.Label(top, text="FM instrument").pack(side="left", padx=(10, 5))
         self.instrument_choice = tk.StringVar()
         self.instrument_combo = ttk.Combobox(top, state="readonly", width=16, textvariable=self.instrument_choice)
         self.instrument_combo.pack(side="left")
@@ -247,6 +253,7 @@ class SC1TrackApp:
         ttk.Button(toolbar, text="Add to song", command=self.add_pattern_to_song).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Remove from song", command=self.remove_pattern_from_song).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Automation", command=self.open_automation_editor).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Channel setup", command=self.open_channel_editor).pack(side="left", padx=3)
         ttk.Label(toolbar, text="Left: note    Middle: note-off    Right: erase").pack(side="right")
         container = ttk.Frame(self.root, padding=(10, 0, 10, 10))
         container.pack(fill="both", expand=True)
@@ -268,7 +275,9 @@ class SC1TrackApp:
         pcm = ttk.Frame(self.root, padding=(10, 0, 10, 4))
         pcm.pack(fill="x")
         ttk.Label(pcm, text="PCM channel").pack(side="left")
-        ttk.Spinbox(pcm, from_=7, to=12, width=4, textvariable=self.selected_pcm_channel).pack(side="left", padx=5)
+        pcm_channel = ttk.Spinbox(pcm, from_=7, to=12, width=4, textvariable=self.selected_pcm_channel, command=self.load_pcm_channel_settings)
+        pcm_channel.pack(side="left", padx=5)
+        pcm_channel.bind("<FocusOut>", lambda event: self.load_pcm_channel_settings())
         ttk.Checkbutton(pcm, text="Loop", variable=self.pcm_loop, command=self.apply_pcm_settings).pack(side="left", padx=5)
         ttk.Label(pcm, text="Loop start").pack(side="left")
         loop_start = ttk.Spinbox(pcm, from_=0, to=2147483647, width=8, textvariable=self.pcm_loop_start)
@@ -350,7 +359,7 @@ class SC1TrackApp:
             self.project.set_event(channel, step, None)
         else:
             instrument = self.selected_instrument.get() if 17 <= channel <= 22 else 0
-            self.project.set_event(channel, step, NoteEvent(note=note, instrument=instrument))
+            self.project.set_event(channel, step, NoteEvent(note=note, instrument=instrument, volume=self.selected_event_volume.get()))
         self._refresh_grid()
 
     def place_note_off(self, channel, step):
@@ -454,6 +463,15 @@ class SC1TrackApp:
         except Exception as error:
             messagebox.showerror("PCM import failed", str(error))
 
+    def load_pcm_channel_settings(self):
+        try:
+            track = self.project.channels[self.selected_pcm_channel.get() - 1]
+            self.pcm_loop.set(track.pcm_loop)
+            self.pcm_loop_start.set(track.pcm_loop_start)
+            self.pcm_loop_end.set(track.pcm_loop_end or len(track.pcm_samples))
+        except (tk.TclError, IndexError):
+            return
+
     def apply_pcm_settings(self):
         try:
             track = self.project.channels[self.selected_pcm_channel.get() - 1]
@@ -470,6 +488,55 @@ class SC1TrackApp:
             self.status.set(f"PCM settings updated for {track.name}")
         except (tk.TclError, ValueError, IndexError) as error:
             self.status.set(str(error))
+
+    def update_pattern_length(self):
+        try:
+            value = max(1, min(256, self.pattern_length_value.get()))
+            self.project.pattern_length = value
+            for track in self.project.channels:
+                track.events = {step: event for step, event in track.events.items() if step < value}
+                track.automation = {step: settings for step, settings in track.automation.items() if step < value}
+            self.project.store_pattern()
+            self.current_page = min(self.current_page, (value - 1) // 16)
+            self._refresh_grid()
+            self.status.set(f"Pattern length: {value} steps")
+        except tk.TclError:
+            self.status.set("Invalid pattern length")
+
+    def open_channel_editor(self):
+        window = tk.Toplevel(self.root)
+        window.title("SC1TRACK · Channel Setup")
+        window.geometry("420x300")
+        body = ttk.Frame(window, padding=14)
+        body.pack(fill="both", expand=True)
+        channel_var = tk.IntVar(value=1)
+        volume_var = tk.IntVar(value=255)
+        pan_var = tk.IntVar(value=128)
+        duty_var = tk.IntVar(value=25)
+        def load_channel():
+            track = self.project.channels[channel_var.get() - 1]
+            volume_var.set(track.volume)
+            pan_var.set(track.pan)
+            duty_var.set(track.duty)
+        ttk.Label(body, text="Channel (1–22)").grid(row=0, column=0, sticky="w", pady=5)
+        ttk.Spinbox(body, from_=1, to=22, textvariable=channel_var, width=10, command=load_channel).grid(row=0, column=1, sticky="w")
+        ttk.Label(body, text="Volume (0–255)").grid(row=1, column=0, sticky="w", pady=5)
+        ttk.Spinbox(body, from_=0, to=255, textvariable=volume_var, width=10).grid(row=1, column=1, sticky="w")
+        ttk.Label(body, text="Pan (0 left, 128 center, 255 right)").grid(row=2, column=0, sticky="w", pady=5)
+        ttk.Spinbox(body, from_=0, to=255, textvariable=pan_var, width=10).grid(row=2, column=1, sticky="w")
+        ttk.Label(body, text="Pulse duty (12, 13, 25, 35)").grid(row=3, column=0, sticky="w", pady=5)
+        ttk.Spinbox(body, from_=12, to=35, textvariable=duty_var, width=10).grid(row=3, column=1, sticky="w")
+        def apply():
+            track = self.project.channels[channel_var.get() - 1]
+            track.volume = max(0, min(255, volume_var.get()))
+            track.pan = max(0, min(255, pan_var.get()))
+            if track.number in (1, 2):
+                if duty_var.get() not in (12, 13, 25, 35):
+                    raise ValueError("Pulse duty must be 12, 13, 25, or 35")
+                track.duty = duty_var.get()
+            self.status.set(f"Updated {track.name}")
+        ttk.Button(body, text="Apply", command=apply).grid(row=4, column=0, pady=12)
+        channel_var.trace_add("write", lambda *args: load_channel())
 
     def open_automation_editor(self):
         window = tk.Toplevel(self.root)
@@ -547,6 +614,7 @@ class SC1TrackApp:
                 self.instrument_editor = None
             self.project = Project.new()
             self.current_page = 0
+            self.pattern_length_value.set(self.project.pattern_length)
             self._refresh_arrangement_label()
             self.tempo.set(self.project.tempo)
             self.selected_instrument.set(0)
@@ -564,6 +632,7 @@ class SC1TrackApp:
                 self.instrument_editor = None
             self.project = Project.load(path)
             self.tempo.set(self.project.tempo)
+            self.pattern_length_value.set(self.project.pattern_length)
             self.current_page = 0
             self._refresh_arrangement_label()
             self.current_page = 0
