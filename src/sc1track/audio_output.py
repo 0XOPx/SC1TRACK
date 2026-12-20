@@ -1,6 +1,7 @@
 import ctypes
 import threading
 import time
+import wave
 
 
 WHDR_DONE = 1
@@ -57,16 +58,18 @@ class WindowsAudioOutput:
         self.error = None
         self.winmm = None
         self.handle = ctypes.c_void_p()
+        self.record_path = None
 
     @property
     def is_playing(self):
         return self.thread is not None and self.thread.is_alive() and not self.finished_event.is_set()
 
-    def play(self, frames):
+    def play(self, frames, record_path=None):
         self.stop()
         self.stop_event.clear()
         self.finished_event.clear()
         self.error = None
+        self.record_path = record_path
         self.thread = threading.Thread(target=self._run, args=(frames,), daemon=True)
         self.thread.start()
 
@@ -103,7 +106,7 @@ class WindowsAudioOutput:
         result = self.winmm.waveOutPrepareHeader(self.handle, ctypes.byref(header), size)
         if result:
             raise OSError(f"Windows audio buffer preparation failed (code {result})")
-        pending.append((header, buffer))
+        pending.append((header, buffer, payload))
         result = self.winmm.waveOutWrite(self.handle, ctypes.byref(header), size)
         if result:
             raise OSError(f"Windows audio buffer submission failed (code {result})")
@@ -112,7 +115,13 @@ class WindowsAudioOutput:
     def _run(self, frames):
         pending = []
         reset_required = False
+        recording = None
         try:
+            if self.record_path is not None:
+                recording = wave.open(str(self.record_path), "wb")
+                recording.setnchannels(2)
+                recording.setsampwidth(2)
+                recording.setframerate(self.sample_rate)
             self._configure_api()
             audio_format = WAVEFORMATEX(1, 2, self.sample_rate, self.sample_rate * 4, 4, 16, 0)
             result = self.winmm.waveOutOpen(
@@ -131,7 +140,7 @@ class WindowsAudioOutput:
                     break
                 position = self._submit_buffer(frames, position, pending)
             while pending and not self.stop_event.is_set():
-                header, buffer = pending[0]
+                header, buffer, payload = pending[0]
                 if header.dwFlags & WHDR_DONE:
                     result = self.winmm.waveOutUnprepareHeader(
                         self.handle,
@@ -141,6 +150,8 @@ class WindowsAudioOutput:
                     if result:
                         raise OSError(f"Windows audio buffer release failed (code {result})")
                     pending.pop(0)
+                    if recording is not None:
+                        recording.writeframesraw(payload)
                     if position < len(frames) and not self.stop_event.is_set():
                         position = self._submit_buffer(frames, position, pending)
                 else:
@@ -152,7 +163,7 @@ class WindowsAudioOutput:
             if self.handle and self.winmm is not None:
                 if self.stop_event.is_set() or reset_required:
                     self.winmm.waveOutReset(self.handle)
-                for header, buffer in pending:
+                for header, buffer, payload in pending:
                     self.winmm.waveOutUnprepareHeader(
                         self.handle,
                         ctypes.byref(header),
@@ -162,6 +173,8 @@ class WindowsAudioOutput:
                 if result and self.error is None:
                     self.error = OSError(f"Windows audio output could not close (code {result})")
                 self.handle = ctypes.c_void_p()
+            if recording is not None:
+                recording.close()
             self.finished_event.set()
 
     def stop(self):
