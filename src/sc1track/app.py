@@ -57,12 +57,6 @@ class FMInstrumentEditor:
         algorithm = ttk.Combobox(name_row, state="readonly", width=5, values=tuple(range(8)), textvariable=self.algorithm_var)
         algorithm.pack(side="left")
         algorithm.bind("<<ComboboxSelected>>", lambda event: self.apply_changes())
-        envelope = ttk.LabelFrame(right, text="Shared operator envelope", padding=8)
-        envelope.pack(fill="x", pady=(0, 10))
-        self._add_spin(envelope, "Attack frames", "attack_frames", 0, 1000000, 0, 0)
-        self._add_spin(envelope, "Decay frames", "decay_frames", 0, 1000000, 1, 0)
-        self._add_spin(envelope, "Sustain level", "sustain_level", 0, 255, 0, 2)
-        self._add_spin(envelope, "Release frames", "release_frames", 0, 1000000, 1, 2)
         operators = ttk.Frame(right, style="Editor.TFrame")
         operators.pack(fill="both", expand=True)
         for index in range(4):
@@ -71,6 +65,10 @@ class FMInstrumentEditor:
             self._add_spin(group, "Multiplier ×100", f"multiplier_{index}", 1, 3200, 0, 0)
             self._add_spin(group, "Detune (Hz)", f"detune_{index}", -32768, 32767, 1, 0)
             self._add_spin(group, "Output level", f"level_{index}", 0, 255, 2, 0)
+            self._add_spin(group, "Attack frames", f"attack_{index}", 0, 1000000, 3, 0)
+            self._add_spin(group, "Decay frames", f"decay_{index}", 0, 1000000, 4, 0)
+            self._add_spin(group, "Sustain level", f"sustain_{index}", 0, 255, 5, 0)
+            self._add_spin(group, "Release frames", f"release_{index}", 0, 1000000, 6, 0)
         operators.columnconfigure(0, weight=1)
         operators.columnconfigure(1, weight=1)
         operators.rowconfigure(0, weight=1)
@@ -111,16 +109,15 @@ class FMInstrumentEditor:
         self.loading = True
         self.name_var.set(instrument.name)
         self.algorithm_var.set(instrument.algorithm)
-        values = {
-            "attack_frames": instrument.attack_frames,
-            "decay_frames": instrument.decay_frames,
-            "sustain_level": instrument.sustain_level,
-            "release_frames": instrument.release_frames,
-        }
+        values = {}
         for operator_index in range(4):
             values[f"multiplier_{operator_index}"] = instrument.multipliers[operator_index]
             values[f"detune_{operator_index}"] = instrument.detunes[operator_index]
             values[f"level_{operator_index}"] = instrument.operator_levels[operator_index]
+            values[f"attack_{operator_index}"] = instrument.operator_attack_frames[operator_index]
+            values[f"decay_{operator_index}"] = instrument.operator_decay_frames[operator_index]
+            values[f"sustain_{operator_index}"] = instrument.operator_sustain_levels[operator_index]
+            values[f"release_{operator_index}"] = instrument.operator_release_frames[operator_index]
         for key, value in values.items():
             self.variables[key].set(value)
         self.loading = False
@@ -134,14 +131,14 @@ class FMInstrumentEditor:
             instrument = self.app.project.instruments[self.instrument_index]
             instrument.name = self.name_var.get().strip() or f"Instrument {self.instrument_index + 1}"
             instrument.algorithm = max(0, min(7, self.algorithm_var.get()))
-            instrument.attack_frames = max(0, self.variables["attack_frames"].get())
-            instrument.decay_frames = max(0, self.variables["decay_frames"].get())
-            instrument.sustain_level = max(0, min(255, self.variables["sustain_level"].get()))
-            instrument.release_frames = max(0, self.variables["release_frames"].get())
             for index in range(4):
                 instrument.multipliers[index] = max(1, min(3200, self.variables[f"multiplier_{index}"].get()))
                 instrument.detunes[index] = max(-32768, min(32767, self.variables[f"detune_{index}"].get()))
                 instrument.operator_levels[index] = max(0, min(255, self.variables[f"level_{index}"].get()))
+                instrument.operator_attack_frames[index] = max(0, self.variables[f"attack_{index}"].get())
+                instrument.operator_decay_frames[index] = max(0, self.variables[f"decay_{index}"].get())
+                instrument.operator_sustain_levels[index] = max(0, min(255, self.variables[f"sustain_{index}"].get()))
+                instrument.operator_release_frames[index] = max(0, self.variables[f"release_{index}"].get())
             self.refresh_list()
             self.app.status.set(f"Edited {instrument.name}")
         except (tk.TclError, ValueError, IndexError):
