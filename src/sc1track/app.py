@@ -311,7 +311,8 @@ class SC1TrackApp:
                 button.bind("<Button-3>", lambda event, channel=track.number, position=step: self.clear_note(channel, position))
                 button.grid(row=row, column=column + 1, padx=1, pady=1)
                 self.cells[(track.number, step)] = button
-        self.page_label.configure(text=f"{self.project.pattern_names[self.project.current_pattern]} · Page {self.current_page + 1} / 4")
+        page_count = (self.project.pattern_length + 15) // 16
+        self.page_label.configure(text=f"{self.project.pattern_names[self.project.current_pattern]} · Page {self.current_page + 1} / {page_count}")
 
     def place_note(self, channel, step):
         track = self.project.channels[channel - 1]
