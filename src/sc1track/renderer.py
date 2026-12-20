@@ -144,8 +144,8 @@ class SongRenderer:
     def _render_pattern(self, pattern_index):
         step_frames = OUTPUT_RATE * 60 // (self.project.tempo * 4)
         pattern = self.project.pattern_data[pattern_index]
-        output = []
         for step in range(self.project.pattern_length):
+            output = []
             for track in self.project.channels:
                 channel = self.chip.channel(track.number)
                 channel.set_volume(track.volume)
@@ -163,20 +163,21 @@ class SongRenderer:
             for _ in range(step_frames):
                 self._apply_modulations(step_frames)
                 output.extend(self.chip.render(1))
-        return output
+            yield output
+
+    def render_chunks(self, repeats=1):
+        self.project.store_pattern()
+        repeat_count = max(1, int(repeats))
+        for _ in range(repeat_count):
+            for pattern_index in self.project.song_order:
+                yield from self._render_pattern(pattern_index)
 
     def render(self, repeats=1):
-        self.project.store_pattern()
-        output = []
-        for _ in range(max(1, int(repeats))):
-            for pattern_index in self.project.song_order:
-                output.extend(self._render_pattern(pattern_index))
-        return output
+        return [frame for chunk in self.render_chunks(repeats) for frame in chunk]
 
     def export_wav(self, path: str | Path, repeats=1):
         destination = Path(path)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        frames = self.effects.process(self.render(repeats))
         descriptor, temporary_name = tempfile.mkstemp(
             prefix=f".{destination.name}.",
             suffix=".tmp",
@@ -189,11 +190,12 @@ class SongRenderer:
                 output.setnchannels(2)
                 output.setsampwidth(2)
                 output.setframerate(OUTPUT_RATE)
-                for left, right in frames:
-                    output.writeframesraw(
-                        int(left).to_bytes(2, "little", signed=True)
-                        + int(right).to_bytes(2, "little", signed=True)
-                    )
+                for chunk in self.render_chunks(repeats):
+                    for left, right in self.effects.process(chunk):
+                        output.writeframesraw(
+                            int(left).to_bytes(2, "little", signed=True)
+                            + int(right).to_bytes(2, "little", signed=True)
+                        )
             os.replace(temporary_path, destination)
         except Exception:
             temporary_path.unlink(missing_ok=True)
