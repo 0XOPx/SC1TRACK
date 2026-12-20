@@ -190,6 +190,8 @@ class SC1TrackApp:
         self.selected_note = tk.IntVar(value=60)
         self.selected_pcm_channel = tk.IntVar(value=7)
         self.pcm_loop = tk.BooleanVar(value=False)
+        self.pcm_loop_start = tk.IntVar(value=0)
+        self.pcm_loop_end = tk.IntVar(value=0)
         self.playback_path = None
         self.selected_instrument = tk.IntVar(value=0)
         self.tempo = tk.IntVar(value=120)
@@ -267,7 +269,15 @@ class SC1TrackApp:
         pcm.pack(fill="x")
         ttk.Label(pcm, text="PCM channel").pack(side="left")
         ttk.Spinbox(pcm, from_=7, to=12, width=4, textvariable=self.selected_pcm_channel).pack(side="left", padx=5)
-        ttk.Checkbutton(pcm, text="Loop sample", variable=self.pcm_loop).pack(side="left", padx=5)
+        ttk.Checkbutton(pcm, text="Loop", variable=self.pcm_loop, command=self.apply_pcm_settings).pack(side="left", padx=5)
+        ttk.Label(pcm, text="Loop start").pack(side="left")
+        loop_start = ttk.Spinbox(pcm, from_=0, to=2147483647, width=8, textvariable=self.pcm_loop_start)
+        loop_start.pack(side="left", padx=4)
+        loop_start.bind("<FocusOut>", lambda event: self.apply_pcm_settings())
+        ttk.Label(pcm, text="Loop end").pack(side="left")
+        loop_end = ttk.Spinbox(pcm, from_=0, to=2147483647, width=8, textvariable=self.pcm_loop_end)
+        loop_end.pack(side="left", padx=4)
+        loop_end.bind("<FocusOut>", lambda event: self.apply_pcm_settings())
         ttk.Button(pcm, text="Import PCM WAV", command=self.import_pcm).pack(side="left", padx=5)
         bottom = ttk.Frame(self.root, padding=10)
         bottom.pack(fill="x")
@@ -437,10 +447,29 @@ class SC1TrackApp:
             track.pcm_loop = self.pcm_loop.get()
             track.pcm_loop_start = 0
             track.pcm_loop_end = len(values)
+            self.pcm_loop_start.set(0)
+            self.pcm_loop_end.set(len(values))
             self.status.set(f"Imported {Path(path).name} into {track.name}")
             self._refresh_grid()
         except Exception as error:
             messagebox.showerror("PCM import failed", str(error))
+
+    def apply_pcm_settings(self):
+        try:
+            track = self.project.channels[self.selected_pcm_channel.get() - 1]
+            if not track.pcm_samples:
+                return
+            start = max(0, min(len(track.pcm_samples), self.pcm_loop_start.get()))
+            end_value = self.pcm_loop_end.get()
+            end = len(track.pcm_samples) if end_value <= 0 else max(0, min(len(track.pcm_samples), end_value))
+            if start > end:
+                raise ValueError("Loop start must not exceed loop end")
+            track.pcm_loop = self.pcm_loop.get()
+            track.pcm_loop_start = start
+            track.pcm_loop_end = end
+            self.status.set(f"PCM settings updated for {track.name}")
+        except (tk.TclError, ValueError, IndexError) as error:
+            self.status.set(str(error))
 
     def open_automation_editor(self):
         window = tk.Toplevel(self.root)
