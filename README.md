@@ -18,7 +18,7 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - Per-operator multiplier, detune, output level, and ADSR envelope
 - Multiple FM instruments with per-note instrument assignment
 - PCM WAV import for dedicated channels 7–12
-- PCM trimming to loop points, integer normalization, and sample clearing
+- PCM waveform display with clickable loop-point selection, trimming, integer normalization, and sample clearing
 - 8-bit and 16-bit PCM WAV source import, converted to signed 16-bit sample data
 - PCM sample-rate validation from 8 kHz through 32 kHz
 - Optional PCM looping with editable loop start and end boundaries
@@ -51,7 +51,7 @@ sc1track
 
 ## PCM workflow
 
-The PCM toolbar also provides **Trim to loop points**, **Normalize**, and **Clear sample**. Trimming destructively keeps the selected sample range. Normalization scales the sample peak to the signed 16-bit range. Clearing removes the sample and its current-pattern trigger events from the selected PCM channel.
+The PCM toolbar also provides **Waveform**, **Trim to loop points**, **Normalize**, and **Clear sample**. The waveform editor lets you set loop start with the left mouse button and loop end with the right mouse button, then apply the points or trim to the selected range. Trimming destructively keeps the selected sample range. Normalization scales the sample peak to the signed 16-bit range. Clearing removes the sample and its current-pattern trigger events from the selected PCM channel.
 
 
 1. Select a dedicated PCM channel from 7 through 12.
