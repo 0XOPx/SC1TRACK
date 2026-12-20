@@ -29,7 +29,7 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - JSON project save/load with the `.sc1t` extension
 - Project validation for channel layouts, notes, instruments, automation, PCM data, and arrangement references
 - Atomic project saves to protect existing files from interrupted or invalid saves
-- 32 kHz stereo WAV export through the Moonlight SC1 emulator
+- 32 kHz stereo WAV export through the Moonlight SC1 emulator, written atomically to protect existing exports
 - Tkinter desktop interface
 - Standard-library application code apart from the SC1 emulator package
 
@@ -91,7 +91,7 @@ The Channel Setup window configures base channel volume, pan, and pulse duty. Th
 
 ## Project format
 
-SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store channel configuration, events, instruments, PCM sample data, automation, pattern data, and song arrangement order. Older single-pattern project files are loaded as a one-pattern arrangement. Project data is validated before use and before saving. Saves write a temporary file and replace the destination only after the new data has been written successfully.
+SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store channel configuration, events, instruments, PCM sample data, automation, pattern data, and song arrangement order. Older single-pattern project files are loaded as a one-pattern arrangement. Project data is validated before use, rendering, and saving. Project saves and WAV exports write temporary files and replace their destinations only after the new data has been written successfully.
 
 ## Current limitations
 
