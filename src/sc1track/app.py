@@ -736,8 +736,23 @@ class SC1TrackApp:
             self.audio_output = WindowsAudioOutput()
             self.audio_output.play(frames)
             self.status.set("Playing through Windows audio output")
+            self.root.after(100, self._check_playback, self.audio_output)
         except Exception as error:
             messagebox.showerror("Playback failed", str(error))
+
+    def _check_playback(self, output):
+        if self.audio_output is not output:
+            return
+        if output.error is not None:
+            error = output.error
+            self.stop_song()
+            messagebox.showerror("Playback failed", str(error))
+            return
+        if output.finished_event.is_set():
+            self.audio_output = None
+            self.status.set("Playback complete")
+            return
+        self.root.after(100, self._check_playback, output)
 
     def stop_song(self):
         if self.audio_output is not None:
