@@ -2,6 +2,7 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 from sc1track.model import NoteEvent, Project
 from sc1track.renderer import SongRenderer
@@ -82,6 +83,18 @@ class RendererTests(unittest.TestCase):
                 self.assertEqual(exported.getsampwidth(), 2)
                 self.assertEqual(exported.getframerate(), 32000)
                 self.assertEqual(exported.getnframes(), 4000)
+
+    def test_failed_wav_export_preserves_existing_file(self):
+        project = Project.new()
+        renderer = SongRenderer(project)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "existing.wav"
+            path.write_bytes(b"original")
+            with patch.object(renderer, "render_chunks", side_effect=RuntimeError("render failed")):
+                with self.assertRaises(RuntimeError):
+                    renderer.export_wav(path)
+            self.assertEqual(path.read_bytes(), b"original")
+            self.assertEqual(list(Path(directory).glob(".existing.wav.*.tmp")), [])
 
     def test_renderer_rejects_invalid_project(self):
         project = Project.new()
