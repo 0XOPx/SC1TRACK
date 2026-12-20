@@ -173,6 +173,17 @@ class WindowsAudioOutput:
             self.error = error
             reset_required = True
         finally:
+            if self.stop_event.is_set() and not reset_required and recording is not None:
+                for header, buffer, payload in pending:
+                    if header.dwFlags & WHDR_DONE:
+                        try:
+                            recording.write(payload)
+                        except Exception as error:
+                            if self.error is None:
+                                self.error = error
+                            break
+                    else:
+                        break
             if self.handle and self.winmm is not None:
                 if self.stop_event.is_set() or reset_required:
                     self.winmm.waveOutReset(self.handle)
