@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sc1track"
+version = "0.1.0"
+description = "A tracker for the Moonlight SC1 sound chip"
+requires-python = ">=3.10"
+dependencies = [
+    "moonlight-sc1 @ git+https://github.com/0XOPx/sc-something.git#subdirectory=sc1"
+]
+
+[project.scripts]
+sc1track = "sc1track.app:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
