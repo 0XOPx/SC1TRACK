@@ -1,5 +1,5 @@
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from pathlib import Path
 import tempfile
 import wave
@@ -162,8 +162,19 @@ class FMInstrumentEditor:
         del self.app.project.instruments[self.instrument_index]
         for track in self.app.project.channels:
             for event in track.events.values():
-                event.instrument = max(0, min(event.instrument, len(self.app.project.instruments) - 1))
-        self.instrument_index = max(0, self.instrument_index - 1)
+                if event.instrument > self.instrument_index:
+                    event.instrument -= 1
+                elif event.instrument == self.instrument_index:
+                    event.instrument = 0
+        for pattern in self.app.project.pattern_data:
+            for channel_events in pattern:
+                for event in channel_events.values():
+                    if event.instrument > self.instrument_index:
+                        event.instrument -= 1
+                    elif event.instrument == self.instrument_index:
+                        event.instrument = 0
+        self.app.project.store_pattern()
+        self.instrument_index = max(0, min(self.instrument_index - 1, len(self.app.project.instruments) - 1))
         self.refresh_list()
         self.load_instrument(self.instrument_index)
         self.app.refresh_instrument_choices()
@@ -229,6 +240,7 @@ class SC1TrackApp:
         ttk.Button(toolbar, text="Next pattern", command=lambda: self.select_pattern(1)).pack(side="left", padx=3)
         ttk.Button(toolbar, text="New pattern", command=lambda: self.change_pattern(True)).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Clone pattern", command=lambda: self.change_pattern(True, True)).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Rename pattern", command=self.rename_pattern).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Delete pattern", command=self.delete_pattern).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Add to song", command=self.add_pattern_to_song).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Remove from song", command=self.remove_pattern_from_song).pack(side="left", padx=3)
@@ -362,6 +374,14 @@ class SC1TrackApp:
         else:
             self.project.select_pattern(max(0, min(len(self.project.pattern_names) - 1, self.project.current_pattern + 1)))
             self._refresh_grid()
+
+    def rename_pattern(self):
+        current_name = self.project.pattern_names[self.project.current_pattern]
+        name = simpledialog.askstring("Rename pattern", "Pattern name:", initialvalue=current_name, parent=self.root)
+        if name and name.strip():
+            self.project.pattern_names[self.project.current_pattern] = name.strip()
+            self._refresh_grid()
+            self._refresh_arrangement_label()
 
     def delete_pattern(self):
         if len(self.project.pattern_names) <= 1:
