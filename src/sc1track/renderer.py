@@ -68,7 +68,15 @@ class SongRenderer:
     def _start_event(self, track, event):
         number = track.number
         channel = self.chip.channel(number)
-        channel.set_volume(channel.volume * max(0, min(255, event.volume)) // 255)
+        volume = max(0, min(255, event.volume))
+        pitch = max(-127, min(127, event.effect_value)) if event.effect == "pitch" else 0
+        if event.effect == "volume":
+            volume = max(0, min(255, event.effect_value))
+        if event.effect == "pan":
+            channel.set_pan(max(0, min(255, event.effect_value)))
+        else:
+            channel.set_pan(track.pan)
+        channel.set_volume(track.volume * volume // 255)
         if 7 <= number <= 12:
             if event.note is None:
                 channel.stop()
@@ -82,11 +90,12 @@ class SongRenderer:
         if event.note is None:
             self._stop_channel(number)
             return
+        frequency = midi_frequency(max(0, min(127, event.note + pitch)))
         if 17 <= number <= 22:
             self._configure_fm_voice(number, event.instrument)
-            self.chip.fm_note_on(number, midi_frequency(event.note))
+            self.chip.fm_note_on(number, frequency)
             return
-        channel.set_frequency(midi_frequency(event.note))
+        channel.set_frequency(frequency)
         channel.enabled = True
 
     def _render_pattern(self, pattern_index):
