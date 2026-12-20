@@ -25,6 +25,7 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - Noise trigger gating per tracker step
 - On-screen note keyboard
 - Queued double-buffer stereo playback through the Windows waveOut audio API
+- WAV recording of completed audio buffers during playback
 - JSON project save/load with the `.sc1t` extension
 - 32 kHz stereo WAV export through the Moonlight SC1 emulator
 - Tkinter desktop interface
@@ -58,7 +59,7 @@ The PCM toolbar also provides **Waveform**, **Trim to loop points**, **Normalize
 2. Import a WAV file with a sample rate between 8,000 and 32,000 Hz.
 3. Enable looping if the sample should repeat.
 4. Place events on the corresponding PCM channel row.
-5. Export or play the song arrangement.
+5. Export the song arrangement, play it, or use **Record WAV** to capture the audio as it finishes playing through the Windows output queue.
 
 The importer currently accepts uncompressed 8-bit or 16-bit PCM WAV files. Stereo input is downmixed to mono for the SC1 PCM channel.
 
@@ -92,7 +93,7 @@ SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store
 
 ## Current limitations
 
-- Playback renders the arrangement before sending queued stereo blocks to the Windows audio device. Two device buffers are kept queued to reduce gaps between chunks; this is not live synthesis during sequencing.
+- Playback renders the arrangement before sending queued stereo blocks to the Windows audio device. Two device buffers are kept queued to reduce gaps between chunks; this is not live synthesis during sequencing. **Record WAV** writes each completed playback buffer to a WAV file. If playback is stopped early, only fully completed buffers are recorded.
 - PCM editing includes a basic waveform display, clickable loop-point selection, destructive trimming, normalization, and sample clearing. It is not a full non-destructive audio editor.
 - Automation currently supports per-step volume and pan values. Curves, interpolation, pitch automation, and recording automation are not implemented.
 - Master delay, reverb, and chorus are tracker-side stereo processing, not per-channel SC1 hardware effects. Their parameters are software defaults rather than confirmed hardware specifications.
