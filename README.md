@@ -10,6 +10,7 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - Song arrangement order with repeated pattern entries
 - Per-channel volume, stereo pan, and pulse duty configuration
 - Per-note event volume
+- Per-event pitch offset, pan, and volume commands
 - Per-step channel volume and pan automation
 - Eight FM algorithms
 - Four independently configurable FM operators per instrument
@@ -68,6 +69,10 @@ Set pattern length from 1 to 256 steps. Use **New pattern** to create an empty p
 
 WAV export and playback follow the song arrangement rather than exporting only the currently selected pattern.
 
+## Event effects
+
+Choose an event effect in the main toolbar before placing a note. `PITCH` applies a semitone offset from -127 to +127, `PAN` sets the event pan from 0 (left) to 255 (right), and `VOLUME` sets event volume from 0 to 255. `NONE` uses the event velocity and channel pan defaults.
+
 ## Automation
 
 The Channel Setup window configures base channel volume, pan, and pulse duty. The Automation window sets per-step channel volume and pan values. Values are applied at the start of the selected step and return to the channel defaults at the next step unless another automation point is present.
@@ -81,6 +86,6 @@ SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store
 - Playback currently renders the arrangement to a temporary WAV and uses Windows asynchronous WAV playback; it is not a low-latency live audio engine.
 - PCM editing is currently limited to importing a WAV, choosing a PCM channel, and enabling full-sample looping. Custom loop-point editing and waveform editing are not yet available.
 - Automation currently supports per-step volume and pan values. Curves, interpolation, pitch automation, and recording automation are not implemented.
-- Reverb, chorus, and delay controls are not yet connected to the SC1 emulator's signal path.
+- Reverb, chorus, delay, vibrato, tremolo, and arpeggio processing are not yet connected to the SC1 emulator's signal path.
 - FM6's special 4-bit PCM hardware quirk is not yet exposed in the tracker.
 - Tests are included and run through GitHub Actions on pushes and pull requests. A green run must be confirmed in the Actions tab before treating a change as verified.
