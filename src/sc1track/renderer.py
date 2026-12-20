@@ -68,7 +68,7 @@ class SongRenderer:
     def _start_event(self, track, event):
         number = track.number
         channel = self.chip.channel(number)
-        channel.set_volume(track.volume * max(0, min(255, event.volume)) // 255)
+        channel.set_volume(channel.volume * max(0, min(255, event.volume)) // 255)
         if 7 <= number <= 12:
             if event.note is None:
                 channel.stop()
@@ -76,7 +76,7 @@ class SongRenderer:
                 channel.play()
             return
         if 13 <= number <= 16:
-            channel.enabled = event.note is not None
+            channel.enabled = True
             return
         if event.note is None:
             self._stop_channel(number)
