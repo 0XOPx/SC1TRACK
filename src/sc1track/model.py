@@ -122,12 +122,18 @@ class Project:
         target = self.current_pattern if index is None else index
         if not 0 <= target < len(self.pattern_names):
             raise IndexError("Pattern index is out of range")
+        previous_current = self.current_pattern
         del self.pattern_names[target]
         del self.pattern_data[target]
         self.song_order = [item - 1 if item > target else item for item in self.song_order if item != target]
         if not self.song_order:
             self.song_order = [0]
-        self.current_pattern = min(self.current_pattern, len(self.pattern_names) - 1)
+        if previous_current > target:
+            self.current_pattern = previous_current - 1
+        elif previous_current == target:
+            self.current_pattern = min(target, len(self.pattern_names) - 1)
+        else:
+            self.current_pattern = previous_current
         for track, events in zip(self.channels, self.pattern_data[self.current_pattern]):
             track.events = deepcopy(events)
 
