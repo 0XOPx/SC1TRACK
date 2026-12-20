@@ -338,6 +338,7 @@ class SC1TrackApp:
                     bg="#343b49" if event is not None else "#222630",
                     fg="#ffffff" if event is not None else "#737b8c",
                     activebackground="#596b91",
+                    state="normal" if step < self.project.pattern_length else "disabled",
                     command=lambda channel=track.number, position=step: self.place_note(channel, position),
                 )
                 button.bind("<Button-2>", lambda event, channel=track.number, position=step: self.place_note_off(channel, position))
