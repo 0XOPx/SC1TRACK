@@ -1,4 +1,7 @@
+import tempfile
 import unittest
+import wave
+from pathlib import Path
 
 from sc1track.model import NoteEvent, Project
 from sc1track.renderer import SongRenderer
@@ -58,6 +61,26 @@ class RendererTests(unittest.TestCase):
             output = StereoEffects(**settings).process(source)
             self.assertEqual(len(output), len(source))
             self.assertNotEqual(output, source)
+
+    def test_wav_export_creates_valid_stereo_file(self):
+        project = Project.new()
+        project.pattern_length = 1
+        project.set_event(1, 0, NoteEvent(note=60))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "song.wav"
+            result = SongRenderer(project).export_wav(path)
+            self.assertEqual(result, path)
+            with wave.open(str(path), "rb") as exported:
+                self.assertEqual(exported.getnchannels(), 2)
+                self.assertEqual(exported.getsampwidth(), 2)
+                self.assertEqual(exported.getframerate(), 32000)
+                self.assertEqual(exported.getnframes(), 4000)
+
+    def test_renderer_rejects_invalid_project(self):
+        project = Project.new()
+        project.tempo = 0
+        with self.assertRaises(ValueError):
+            SongRenderer(project)
 
     def test_fm_channel_is_rendered(self):
         project = Project.new()
