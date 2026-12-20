@@ -27,6 +27,8 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - Queued double-buffer stereo playback through the Windows waveOut audio API
 - WAV recording of completed audio buffers during playback
 - JSON project save/load with the `.sc1t` extension
+- Project validation for channel layouts, notes, instruments, automation, PCM data, and arrangement references
+- Atomic project saves to protect existing files from interrupted or invalid saves
 - 32 kHz stereo WAV export through the Moonlight SC1 emulator
 - Tkinter desktop interface
 - Standard-library application code apart from the SC1 emulator package
@@ -89,7 +91,7 @@ The Channel Setup window configures base channel volume, pan, and pulse duty. Th
 
 ## Project format
 
-SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store channel configuration, events, instruments, PCM sample data, automation, pattern data, and song arrangement order. Older single-pattern project files are loaded as a one-pattern arrangement.
+SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store channel configuration, events, instruments, PCM sample data, automation, pattern data, and song arrangement order. Older single-pattern project files are loaded as a one-pattern arrangement. Project data is validated before use and before saving. Saves write a temporary file and replace the destination only after the new data has been written successfully.
 
 ## Current limitations
 
@@ -98,4 +100,5 @@ SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store
 - Automation currently supports per-step volume and pan values. Curves, interpolation, pitch automation, and recording automation are not implemented.
 - Master delay, reverb, and chorus are tracker-side stereo processing, not per-channel SC1 hardware effects. Their parameters are software defaults rather than confirmed hardware specifications.
 - FM6's special 4-bit PCM hardware quirk is not yet exposed in the tracker.
+- Project replacement stops active playback before switching data. Failed project loads leave the current project intact.
 - Tests are included and run through GitHub Actions on pushes and pull requests. A green run must be confirmed in the Actions tab before treating a change as verified.
