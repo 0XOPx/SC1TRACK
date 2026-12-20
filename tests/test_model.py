@@ -139,6 +139,17 @@ class ProjectTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             project.validate()
 
+    def test_invalid_event_in_project_file_is_rejected(self):
+        project = Project.new()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "corrupt.sc1t"
+            project.save(path)
+            data = __import__("json").loads(path.read_text(encoding="utf-8"))
+            data["pattern_data"][0][0]["0"] = {"note": 200, "instrument": 0, "volume": 255, "effect": "", "effect_value": 0}
+            path.write_text(__import__("json").dumps(data), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                Project.load(path)
+
     def test_invalid_automation_is_rejected(self):
         project = Project.new()
         project.channels[0].automation[0] = {"volume": 300}
