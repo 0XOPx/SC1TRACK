@@ -39,6 +39,44 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(loaded.instruments[1].operator_sustain_levels, [80, 100, 120, 140])
         self.assertEqual(loaded.channels[16].events[4].instrument, 1)
 
+    def test_pattern_bank_and_song_order(self):
+        project = Project.new()
+        project.set_event(1, 0, NoteEvent(note=60))
+        project.add_pattern(name="Verse", duplicate=True)
+        self.assertEqual(project.channels[0].events[0].note, 60)
+        project.set_event(1, 0, NoteEvent(note=64))
+        project.add_pattern(name="Chorus")
+        self.assertNotIn(0, project.channels[0].events)
+        project.add_to_song_order()
+        self.assertEqual(project.song_order, [0, 1, 2, 2])
+        project.select_pattern(0)
+        self.assertEqual(project.channels[0].events[0].note, 60)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "arrangement.sc1t"
+            project.save(path)
+            loaded = Project.load(path)
+        self.assertEqual(loaded.pattern_names, ["Pattern 01", "Verse", "Chorus"])
+        self.assertEqual(loaded.song_order, [0, 1, 2, 2])
+        loaded.select_pattern(1)
+        self.assertEqual(loaded.channels[0].events[0].note, 60)
+        loaded.select_pattern(2)
+        self.assertNotIn(0, loaded.channels[0].events)
+
+    def test_pcm_sample_metadata_round_trip(self):
+        project = Project.new()
+        track = project.channels[6]
+        track.pcm_samples = [-32768, -1, 0, 1, 32767]
+        track.pcm_sample_rate = 22050
+        track.pcm_loop = True
+        track.pcm_loop_end = 5
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "pcm.sc1t"
+            project.save(path)
+            loaded = Project.load(path)
+        self.assertEqual(loaded.channels[6].pcm_samples, [-32768, -1, 0, 1, 32767])
+        self.assertEqual(loaded.channels[6].pcm_sample_rate, 22050)
+        self.assertTrue(loaded.channels[6].pcm_loop)
+
     def test_project_round_trip(self):
         project = Project.new()
         project.title = "Test Tune"
