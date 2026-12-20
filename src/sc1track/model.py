@@ -1,6 +1,8 @@
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 import json
+import os
+import tempfile
 from pathlib import Path
 
 
@@ -163,13 +165,116 @@ class Project:
             track.events[step] = event
         self.store_pattern()
 
+    def validate(self):
+        if not isinstance(self.title, str):
+            raise ValueError("Project title must be text")
+        if not 20 <= self.tempo <= 300:
+            raise ValueError("Tempo must be between 20 and 300 BPM")
+        if not 1 <= self.pattern_length <= 256:
+            raise ValueError("Pattern length must be between 1 and 256 steps")
+        if self.page_size != 16:
+            raise ValueError("Page size must be 16 steps")
+        if len(self.channels) != 22 or [track.number for track in self.channels] != list(range(1, 23)):
+            raise ValueError("Project must contain 22 ordered SC1 channels")
+        if not self.instruments:
+            raise ValueError("A project must contain at least one FM instrument")
+        if any(not isinstance(name, str) or not name.strip() for name in self.pattern_names):
+            raise ValueError("Pattern names must be non-empty text")
+        if not self.pattern_names or len(self.pattern_names) != len(self.pattern_data):
+            raise ValueError("Pattern metadata does not match pattern data")
+        if not 0 <= self.current_pattern < len(self.pattern_names):
+            raise ValueError("Current pattern index is invalid")
+        if not self.song_order or any(not isinstance(index, int) or not 0 <= index < len(self.pattern_names) for index in self.song_order):
+            raise ValueError("Song arrangement contains an invalid pattern index")
+        if any(not 0 <= value <= 255 for value in (self.delay_mix, self.reverb_mix, self.chorus_mix)):
+            raise ValueError("Master effect levels must be between 0 and 255")
+        for index, instrument in enumerate(self.instruments):
+            if not isinstance(instrument.name, str) or not instrument.name.strip():
+                raise ValueError(f"Instrument {index + 1} must have a name")
+            if not 0 <= instrument.algorithm <= 7:
+                raise ValueError(f"Invalid algorithm on instrument {index + 1}")
+            arrays = (
+                ("multipliers", instrument.multipliers, 1, 1600),
+                ("detunes", instrument.detunes, -1000, 1000),
+                ("operator_levels", instrument.operator_levels, 0, 255),
+                ("operator_attack_frames", instrument.operator_attack_frames, 1, 1000000),
+                ("operator_decay_frames", instrument.operator_decay_frames, 1, 1000000),
+                ("operator_sustain_levels", instrument.operator_sustain_levels, 0, 255),
+                ("operator_release_frames", instrument.operator_release_frames, 1, 1000000),
+            )
+            for name, values, minimum, maximum in arrays:
+                if len(values) != 4 or any(not minimum <= value <= maximum for value in values):
+                    raise ValueError(f"Invalid {name} on instrument {index + 1}")
+        for track in self.channels:
+            if not isinstance(track.name, str) or not track.name:
+                raise ValueError(f"Invalid channel name on channel {track.number}")
+            if not 0 <= track.volume <= 255 or not 0 <= track.pan <= 255:
+                raise ValueError(f"Invalid volume or pan on channel {track.number}")
+            if track.number in (1, 2) and track.duty not in (12, 13, 25, 35):
+                raise ValueError(f"Invalid pulse duty on channel {track.number}")
+            if track.number in range(7, 13):
+                if not 8000 <= track.pcm_sample_rate <= 32000:
+                    raise ValueError(f"Invalid PCM sample rate on channel {track.number}")
+                if any(sample < -32768 or sample > 32767 for sample in track.pcm_samples):
+                    raise ValueError(f"Invalid PCM sample data on channel {track.number}")
+                end = track.pcm_loop_end or len(track.pcm_samples)
+                if not 0 <= track.pcm_loop_start <= end <= len(track.pcm_samples):
+                    raise ValueError(f"Invalid PCM loop boundaries on channel {track.number}")
+            elif track.pcm_samples:
+                raise ValueError(f"PCM sample data is only valid on channels 7 through 12")
+            self._validate_events(track.events, track.number)
+            for step, values in track.automation.items():
+                if not isinstance(step, int) or not 0 <= step < self.pattern_length:
+                    raise ValueError(f"Invalid automation step on channel {track.number}")
+                if not isinstance(values, dict) or set(values) - {"volume", "pan"}:
+                    raise ValueError(f"Invalid automation data on channel {track.number}")
+                if any(not isinstance(value, int) or not 0 <= value <= 255 for value in values.values()):
+                    raise ValueError(f"Invalid automation value on channel {track.number}")
+        for pattern_index, pattern in enumerate(self.pattern_data):
+            if len(pattern) != 22:
+                raise ValueError(f"Pattern {pattern_index + 1} must contain 22 channel tracks")
+            for channel_index, events in enumerate(pattern):
+                self._validate_events(events, channel_index + 1)
+        return True
+
+    def _validate_events(self, events, channel_number):
+        if not isinstance(events, dict):
+            raise ValueError(f"Invalid event collection on channel {channel_number}")
+        for step, event in events.items():
+            if not isinstance(step, int) or not 0 <= step < self.pattern_length:
+                raise ValueError(f"Invalid event step on channel {channel_number}")
+            if event.note is not None and not 0 <= event.note <= 127:
+                raise ValueError(f"Invalid note on channel {channel_number}, step {step}")
+            if not 0 <= event.instrument < len(self.instruments):
+                raise ValueError(f"Invalid instrument on channel {channel_number}, step {step}")
+            if not 0 <= event.volume <= 255:
+                raise ValueError(f"Invalid event volume on channel {channel_number}, step {step}")
+            if event.effect not in ("", "pitch", "pan", "volume", "vibrato", "tremolo", "arpeggio"):
+                raise ValueError(f"Invalid event effect on channel {channel_number}, step {step}")
+            if not -127 <= event.effect_value <= 255:
+                raise ValueError(f"Invalid effect value on channel {channel_number}, step {step}")
+
     def to_dict(self):
         self.store_pattern()
-        data = asdict(self)
-        return data
+        self.validate()
+        return asdict(self)
 
     def save(self, path: str | Path):
-        Path(path).write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
+        destination = Path(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps(self.to_dict(), indent=2)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=destination.parent, prefix=f".{destination.name}.", suffix=".tmp", delete=False) as temporary:
+                temporary.write(payload)
+                temporary.flush()
+                os.fsync(temporary.fileno())
+                temporary_path = Path(temporary.name)
+            os.replace(temporary_path, destination)
+        except Exception:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+            raise
 
     @classmethod
     def load(cls, path: str | Path):
