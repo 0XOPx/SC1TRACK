@@ -790,6 +790,7 @@ class SC1TrackApp:
             if self.instrument_editor is not None and self.instrument_editor.window.winfo_exists():
                 self.instrument_editor.window.destroy()
                 self.instrument_editor = None
+            self.stop_song()
             self.project = Project.new()
             self.current_page = 0
             self.pattern_length_value.set(self.project.pattern_length)
@@ -805,10 +806,12 @@ class SC1TrackApp:
         if not path:
             return
         try:
+            loaded_project = Project.load(path)
+            self.stop_song()
             if self.instrument_editor is not None and self.instrument_editor.window.winfo_exists():
                 self.instrument_editor.window.destroy()
                 self.instrument_editor = None
-            self.project = Project.load(path)
+            self.project = loaded_project
             self.tempo.set(self.project.tempo)
             self.pattern_length_value.set(self.project.pattern_length)
             self.current_page = 0
