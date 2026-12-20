@@ -200,6 +200,23 @@ class Project:
             )
         if len(project.channels) != 22:
             raise ValueError("SC1TRACK project must contain exactly 22 channel tracks")
+        if [track.number for track in project.channels] != list(range(1, 23)):
+            raise ValueError("Channel tracks must be ordered from 1 through 22")
+        if not project.instruments:
+            raise ValueError("A project must contain at least one FM instrument")
+        for track in project.channels:
+            if not 0 <= track.volume <= 255 or not 0 <= track.pan <= 255:
+                raise ValueError(f"Invalid volume or pan on channel {track.number}")
+            if track.number in (1, 2) and track.duty not in (12, 13, 25, 35):
+                raise ValueError(f"Invalid pulse duty on channel {track.number}")
+            if track.pcm_samples:
+                if not 8000 <= track.pcm_sample_rate <= 32000:
+                    raise ValueError(f"Invalid PCM sample rate on channel {track.number}")
+                if any(sample < -32768 or sample > 32767 for sample in track.pcm_samples):
+                    raise ValueError(f"Invalid PCM sample data on channel {track.number}")
+                end = track.pcm_loop_end or len(track.pcm_samples)
+                if not 0 <= track.pcm_loop_start <= end <= len(track.pcm_samples):
+                    raise ValueError(f"Invalid PCM loop boundaries on channel {track.number}")
         raw_patterns = data.get("pattern_data")
         if raw_patterns:
             project.pattern_data = []
