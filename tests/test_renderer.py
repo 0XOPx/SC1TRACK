@@ -2,6 +2,7 @@ import unittest
 
 from sc1track.model import NoteEvent, Project
 from sc1track.renderer import SongRenderer
+from sc1track.effects import StereoEffects
 
 
 class RendererTests(unittest.TestCase):
@@ -50,6 +51,13 @@ class RendererTests(unittest.TestCase):
             frames = SongRenderer(project).render()
             self.assertEqual(len(frames), 4000)
             self.assertTrue(any(left or right for left, right in frames))
+
+    def test_master_effects_process_stereo_audio(self):
+        source = [(12000, -12000)] + [(0, 0)] * 9000
+        for settings in ({"delay_mix": 180}, {"reverb_mix": 180}, {"chorus_mix": 180}):
+            output = StereoEffects(**settings).process(source)
+            self.assertEqual(len(output), len(source))
+            self.assertNotEqual(output, source)
 
     def test_fm_channel_is_rendered(self):
         project = Project.new()
