@@ -1,3 +1,5 @@
+import os
+import tempfile
 import wave
 from pathlib import Path
 
@@ -16,6 +18,7 @@ def midi_frequency(note):
 
 class SongRenderer:
     def __init__(self, project: Project):
+        project.validate()
         self.project = project
         self.chip = SC1()
         self.chip.set_output_mode("stereo")
@@ -171,14 +174,28 @@ class SongRenderer:
         return output
 
     def export_wav(self, path: str | Path, repeats=1):
+        destination = Path(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
         frames = self.effects.process(self.render(repeats))
-        with wave.open(str(path), "wb") as output:
-            output.setnchannels(2)
-            output.setsampwidth(2)
-            output.setframerate(OUTPUT_RATE)
-            for left, right in frames:
-                output.writeframesraw(
-                    int(left).to_bytes(2, "little", signed=True)
-                    + int(right).to_bytes(2, "little", signed=True)
-                )
-        return Path(path)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{destination.name}.",
+            suffix=".tmp",
+            dir=destination.parent,
+        )
+        os.close(descriptor)
+        temporary_path = Path(temporary_name)
+        try:
+            with wave.open(str(temporary_path), "wb") as output:
+                output.setnchannels(2)
+                output.setsampwidth(2)
+                output.setframerate(OUTPUT_RATE)
+                for left, right in frames:
+                    output.writeframesraw(
+                        int(left).to_bytes(2, "little", signed=True)
+                        + int(right).to_bytes(2, "little", signed=True)
+                    )
+            os.replace(temporary_path, destination)
+        except Exception:
+            temporary_path.unlink(missing_ok=True)
+            raise
+        return destination
