@@ -190,6 +190,8 @@ class SC1TrackApp:
         self.current_page = 0
         self.selected_note = tk.IntVar(value=60)
         self.selected_event_volume = tk.IntVar(value=255)
+        self.selected_effect = tk.StringVar(value="NONE")
+        self.selected_effect_value = tk.IntVar(value=0)
         self.pattern_length_value = tk.IntVar(value=64)
         self.selected_pcm_channel = tk.IntVar(value=7)
         self.pcm_loop = tk.BooleanVar(value=False)
@@ -230,6 +232,10 @@ class SC1TrackApp:
         ttk.Spinbox(top, from_=0, to=127, width=6, textvariable=self.selected_note).pack(side="left")
         ttk.Label(top, text="Velocity").pack(side="left", padx=(10, 4))
         ttk.Spinbox(top, from_=0, to=255, width=5, textvariable=self.selected_event_volume).pack(side="left")
+        ttk.Label(top, text="Effect").pack(side="left", padx=(10, 4))
+        effect_combo = ttk.Combobox(top, state="readonly", width=9, textvariable=self.selected_effect, values=("NONE", "PITCH", "PAN", "VOLUME"))
+        effect_combo.pack(side="left")
+        ttk.Spinbox(top, from_=-127, to=255, width=5, textvariable=self.selected_effect_value).pack(side="left", padx=(3, 5))
         ttk.Label(top, text="Pattern steps").pack(side="left", padx=(10, 4))
         pattern_length_spin = ttk.Spinbox(top, from_=1, to=256, width=5, textvariable=self.pattern_length_value, command=self.update_pattern_length)
         pattern_length_spin.pack(side="left")
@@ -363,7 +369,9 @@ class SC1TrackApp:
             self.project.set_event(channel, step, None)
         else:
             instrument = self.selected_instrument.get() if 17 <= channel <= 22 else 0
-            self.project.set_event(channel, step, NoteEvent(note=note, instrument=instrument, volume=self.selected_event_volume.get()))
+            effect = self.selected_effect.get().lower()
+            effect_value = self.selected_effect_value.get() if effect != "none" else 0
+            self.project.set_event(channel, step, NoteEvent(note=note, instrument=instrument, volume=self.selected_event_volume.get(), effect=effect, effect_value=effect_value))
         self._refresh_grid()
 
     def place_note_off(self, channel, step):
