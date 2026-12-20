@@ -42,6 +42,15 @@ class RendererTests(unittest.TestCase):
         self.assertEqual(len(frames), 8000)
         self.assertTrue(any(left or right for left, right in frames))
 
+    def test_vibrato_tremolo_and_arpeggio_events_render(self):
+        for effect in ("vibrato", "tremolo", "arpeggio"):
+            project = Project.new()
+            project.pattern_length = 1
+            project.set_event(1, 0, NoteEvent(note=60, effect=effect, effect_value=96))
+            frames = SongRenderer(project).render()
+            self.assertEqual(len(frames), 4000)
+            self.assertTrue(any(left or right for left, right in frames))
+
     def test_fm_channel_is_rendered(self):
         project = Project.new()
         project.pattern_length = 1
