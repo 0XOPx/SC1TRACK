@@ -18,6 +18,7 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 - Per-operator multiplier, detune, output level, and ADSR envelope
 - Multiple FM instruments with per-note instrument assignment
 - PCM WAV import for dedicated channels 7–12
+- PCM trimming to loop points, integer normalization, and sample clearing
 - 8-bit and 16-bit PCM WAV source import, converted to signed 16-bit sample data
 - PCM sample-rate validation from 8 kHz through 32 kHz
 - Optional PCM looping with editable loop start and end boundaries
@@ -50,6 +51,9 @@ sc1track
 
 ## PCM workflow
 
+The PCM toolbar also provides **Trim to loop points**, **Normalize**, and **Clear sample**. Trimming destructively keeps the selected sample range. Normalization scales the sample peak to the signed 16-bit range. Clearing removes the sample and its current-pattern trigger events from the selected PCM channel.
+
+
 1. Select a dedicated PCM channel from 7 through 12.
 2. Import a WAV file with a sample rate between 8,000 and 32,000 Hz.
 3. Enable looping if the sample should repeat.
@@ -74,6 +78,10 @@ WAV export and playback follow the song arrangement rather than exporting only t
 
 Open **Master FX** to set delay, reverb, and chorus mix levels from 0 to 255. These are tracker-side stereo master effects applied to rendered WAV exports and playback. Their timing and feedback values are software effect defaults, not confirmed SC1 hardware register specifications.
 
+## Master effects
+
+Open **Master FX** to set delay, reverb, and chorus mix levels from 0 to 255. These are tracker-side stereo master effects applied to rendered WAV exports and playback. Their timing and feedback values are software effect defaults, not confirmed SC1 hardware register specifications.
+
 ## Event effects
 
 Choose an event effect in the main toolbar before placing a note. `PITCH` applies a semitone offset from -127 to +127, `PAN` sets the event pan from 0 (left) to 255 (right), and `VOLUME` sets event volume from 0 to 255. `NONE` uses the event velocity and channel pan defaults.
@@ -89,7 +97,7 @@ SC1TRACK projects are readable JSON files with the `.sc1t` extension. They store
 ## Current limitations
 
 - Playback currently renders the arrangement to a temporary WAV and uses Windows asynchronous WAV playback; it is not a low-latency live audio engine.
-- PCM editing is currently limited to importing a WAV, choosing a PCM channel, and enabling full-sample looping. Custom loop-point editing and waveform editing are not yet available.
+- PCM editing includes destructive trim-to-loop-points and normalization; there is not yet a graphical waveform editor.
 - Automation currently supports per-step volume and pan values. Curves, interpolation, pitch automation, and recording automation are not implemented.
 - Master delay, reverb, and chorus are tracker-side stereo processing, not per-channel SC1 hardware effects. Their parameters are software defaults rather than confirmed hardware specifications.
 - FM6's special 4-bit PCM hardware quirk is not yet exposed in the tracker.
