@@ -1,3 +1,4 @@
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
@@ -63,6 +64,12 @@ class ChannelTrack:
     pan: int = 128
     duty: int = 25
     events: dict[int, NoteEvent] = field(default_factory=dict)
+    pcm_samples: list[int] = field(default_factory=list)
+    pcm_sample_rate: int = 32000
+    pcm_loop: bool = False
+    pcm_loop_start: int = 0
+    pcm_loop_end: int = 0
+    automation: dict[int, dict[str, int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -73,13 +80,67 @@ class Project:
     page_size: int = 16
     channels: list[ChannelTrack] = field(default_factory=list)
     instruments: list[Instrument] = field(default_factory=lambda: [Instrument()])
+    pattern_names: list[str] = field(default_factory=lambda: ["Pattern 01"])
+    pattern_data: list[list[dict[int, NoteEvent]]] = field(default_factory=list)
+    current_pattern: int = 0
+    song_order: list[int] = field(default_factory=lambda: [0])
 
     @classmethod
     def new(cls):
-        channels = []
-        for number, name in CHANNEL_NAMES.items():
-            channels.append(ChannelTrack(number=number, name=name))
-        return cls(channels=channels)
+        channels = [ChannelTrack(number=number, name=name) for number, name in CHANNEL_NAMES.items()]
+        project = cls(channels=channels)
+        project.pattern_data = [[{} for _ in range(22)]]
+        return project
+
+    def store_pattern(self):
+        if not self.pattern_data:
+            self.pattern_data = [[{} for _ in range(22)]]
+        self.pattern_data[self.current_pattern] = [deepcopy(track.events) for track in self.channels]
+
+    def select_pattern(self, index: int):
+        self.store_pattern()
+        if not 0 <= index < len(self.pattern_names):
+            raise IndexError("Pattern index is out of range")
+        self.current_pattern = index
+        for track, events in zip(self.channels, self.pattern_data[index]):
+            track.events = deepcopy(events)
+
+    def add_pattern(self, name: str | None = None, duplicate: bool = False):
+        self.store_pattern()
+        source = self.pattern_data[self.current_pattern] if duplicate else [{} for _ in range(22)]
+        self.pattern_data.append(deepcopy(source))
+        self.pattern_names.append(name or f"Pattern {len(self.pattern_names) + 1:02}")
+        self.current_pattern = len(self.pattern_names) - 1
+        for track, events in zip(self.channels, self.pattern_data[self.current_pattern]):
+            track.events = deepcopy(events)
+        return self.current_pattern
+
+    def delete_pattern(self, index: int | None = None):
+        if len(self.pattern_names) <= 1:
+            raise ValueError("A project must contain at least one pattern")
+        self.store_pattern()
+        target = self.current_pattern if index is None else index
+        if not 0 <= target < len(self.pattern_names):
+            raise IndexError("Pattern index is out of range")
+        del self.pattern_names[target]
+        del self.pattern_data[target]
+        self.song_order = [item - 1 if item > target else item for item in self.song_order if item != target]
+        if not self.song_order:
+            self.song_order = [0]
+        self.current_pattern = min(self.current_pattern, len(self.pattern_names) - 1)
+        for track, events in zip(self.channels, self.pattern_data[self.current_pattern]):
+            track.events = deepcopy(events)
+
+    def add_to_song_order(self, pattern_index: int | None = None):
+        self.store_pattern()
+        index = self.current_pattern if pattern_index is None else pattern_index
+        if not 0 <= index < len(self.pattern_names):
+            raise IndexError("Pattern index is out of range")
+        self.song_order.append(index)
+
+    def remove_from_song_order(self):
+        if len(self.song_order) > 1:
+            self.song_order.pop()
 
     def set_event(self, channel_number: int, step: int, event: NoteEvent | None):
         if not 1 <= channel_number <= 22:
@@ -91,9 +152,12 @@ class Project:
             track.events.pop(step, None)
         else:
             track.events[step] = event
+        self.store_pattern()
 
     def to_dict(self):
-        return asdict(self)
+        self.store_pattern()
+        data = asdict(self)
+        return data
 
     def save(self, path: str | Path):
         Path(path).write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
@@ -107,12 +171,16 @@ class Project:
             pattern_length=int(data.get("pattern_length", 64)),
             page_size=int(data.get("page_size", 16)),
             instruments=[Instrument(**item) for item in data.get("instruments", [{}])],
+            pattern_names=list(data.get("pattern_names", ["Pattern 01"])),
+            current_pattern=int(data.get("current_pattern", 0)),
+            song_order=[int(item) for item in data.get("song_order", [0])],
         )
         project.channels = []
         for item in data.get("channels", []):
-            events = {
-                int(step): NoteEvent(**event)
-                for step, event in item.get("events", {}).items()
+            events = {int(step): NoteEvent(**event) for step, event in item.get("events", {}).items()}
+            automation = {
+                int(step): {str(key): int(value) for key, value in values.items()}
+                for step, values in item.get("automation", {}).items()
             }
             project.channels.append(
                 ChannelTrack(
@@ -122,12 +190,41 @@ class Project:
                     pan=int(item.get("pan", 128)),
                     duty=int(item.get("duty", 25)),
                     events=events,
+                    pcm_samples=[int(value) for value in item.get("pcm_samples", [])],
+                    pcm_sample_rate=int(item.get("pcm_sample_rate", 32000)),
+                    pcm_loop=bool(item.get("pcm_loop", False)),
+                    pcm_loop_start=int(item.get("pcm_loop_start", 0)),
+                    pcm_loop_end=int(item.get("pcm_loop_end", 0)),
+                    automation=automation,
                 )
             )
         if len(project.channels) != 22:
             raise ValueError("SC1TRACK project must contain exactly 22 channel tracks")
+        raw_patterns = data.get("pattern_data")
+        if raw_patterns:
+            project.pattern_data = []
+            for pattern in raw_patterns:
+                project.pattern_data.append([
+                    {int(step): NoteEvent(**event) for step, event in channel_events.items()}
+                    for channel_events in pattern
+                ])
+        else:
+            project.pattern_data = [[deepcopy(track.events) for track in project.channels]]
+            project.pattern_names = ["Pattern 01"]
+            project.current_pattern = 0
+            project.song_order = [0]
+        if not project.pattern_data or len(project.pattern_data) != len(project.pattern_names):
+            raise ValueError("Pattern metadata does not match pattern data")
+        if any(len(pattern) != 22 for pattern in project.pattern_data):
+            raise ValueError("Every pattern must contain exactly 22 channel tracks")
         if not 20 <= project.tempo <= 300:
             raise ValueError("Tempo must be between 20 and 300 BPM")
         if not 1 <= project.pattern_length <= 256:
             raise ValueError("Pattern length must be between 1 and 256 steps")
+        if not 0 <= project.current_pattern < len(project.pattern_names):
+            raise ValueError("Current pattern index is invalid")
+        if not project.song_order or any(not 0 <= index < len(project.pattern_names) for index in project.song_order):
+            raise ValueError("Song arrangement contains an invalid pattern index")
+        for track, events in zip(project.channels, project.pattern_data[project.current_pattern]):
+            track.events = deepcopy(events)
         return project
