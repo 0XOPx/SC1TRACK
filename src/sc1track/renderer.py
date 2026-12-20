@@ -131,7 +131,7 @@ class SongRenderer:
             elif kind == "tremolo":
                 half = max(1, period // 2)
                 triangle = phase if phase < half else period - phase
-                amount = triangle * 2 * value // max(1, half)
+                amount = triangle * value // max(1, half)
                 attenuation = max(0, 255 - amount)
                 self.chip.channel(number).set_volume(state["volume"] * attenuation // 255)
             state["phase"] += 1
