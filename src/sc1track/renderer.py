@@ -27,6 +27,17 @@ class SongRenderer:
             channel.set_pan(track.pan)
             if track.number in (1, 2):
                 channel.set_duty(track.duty)
+            if 7 <= track.number <= 12 and track.pcm_samples:
+                channel_number = track.number
+                self.chip.load_pcm(
+                    channel_number,
+                    track.pcm_samples,
+                    track.pcm_sample_rate,
+                    track.pcm_loop,
+                    track.pcm_loop_start,
+                    track.pcm_loop_end or len(track.pcm_samples),
+                )
+                channel.enabled = False
         for number in range(17, 23):
             self._configure_fm_voice(number, 0)
 
@@ -52,14 +63,20 @@ class SongRenderer:
         if 17 <= number <= 22:
             self.chip.fm_note_off(number)
         else:
-            self.chip.channel(number).enabled = False
+            self.chip.channel(number).stop()
 
     def _start_event(self, track, event):
         number = track.number
+        channel = self.chip.channel(number)
+        channel.set_volume(track.volume * max(0, min(255, event.volume)) // 255)
         if 7 <= number <= 12:
+            if event.note is None:
+                channel.stop()
+            else:
+                channel.play()
             return
         if 13 <= number <= 16:
-            self.chip.channel(number).enabled = True
+            channel.enabled = event.note is not None
             return
         if event.note is None:
             self._stop_channel(number)
@@ -68,20 +85,37 @@ class SongRenderer:
             self._configure_fm_voice(number, event.instrument)
             self.chip.fm_note_on(number, midi_frequency(event.note))
             return
-        channel = self.chip.channel(number)
         channel.set_frequency(midi_frequency(event.note))
         channel.enabled = True
 
-    def render(self, repeats=1):
+    def _render_pattern(self, pattern_index):
         step_frames = OUTPUT_RATE * 60 // (self.project.tempo * 4)
+        pattern = self.project.pattern_data[pattern_index]
         output = []
-        for repeat in range(repeats):
-            for step in range(self.project.pattern_length):
-                for track in self.project.channels:
-                    event = track.events.get(step)
-                    if event is not None:
-                        self._start_event(track, event)
-                output.extend(self.chip.render(step_frames))
+        for step in range(self.project.pattern_length):
+            for track in self.project.channels:
+                channel = self.chip.channel(track.number)
+                channel.set_volume(track.volume)
+                channel.set_pan(track.pan)
+                automation = track.automation.get(step, {})
+                if "volume" in automation:
+                    channel.set_volume(max(0, min(255, automation["volume"])))
+                if "pan" in automation:
+                    channel.set_pan(max(0, min(255, automation["pan"])))
+                if 13 <= track.number <= 16:
+                    channel.enabled = False
+                event = pattern[track.number - 1].get(step)
+                if event is not None:
+                    self._start_event(track, event)
+            output.extend(self.chip.render(step_frames))
+        return output
+
+    def render(self, repeats=1):
+        self.project.store_pattern()
+        output = []
+        for _ in range(max(1, int(repeats))):
+            for pattern_index in self.project.song_order:
+                output.extend(self._render_pattern(pattern_index))
         return output
 
     def export_wav(self, path: str | Path, repeats=1):
