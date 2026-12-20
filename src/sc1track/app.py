@@ -262,6 +262,7 @@ class SC1TrackApp:
         ttk.Button(toolbar, text="Add to song", command=self.add_pattern_to_song).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Remove from song", command=self.remove_pattern_from_song).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Automation", command=self.open_automation_editor).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Master FX", command=self.open_master_effects).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Channel setup", command=self.open_channel_editor).pack(side="left", padx=3)
         ttk.Label(toolbar, text="Left: note    Middle: note-off    Right: erase").pack(side="right")
         container = ttk.Frame(self.root, padding=(10, 0, 10, 10))
@@ -555,6 +556,31 @@ class SC1TrackApp:
             self.status.set(f"Updated {track.name}")
         ttk.Button(body, text="Apply", command=apply).grid(row=4, column=0, pady=12)
         channel_var.trace_add("write", lambda *args: load_channel())
+
+    def open_master_effects(self):
+        window = tk.Toplevel(self.root)
+        window.title("SC1TRACK · Master Effects")
+        window.geometry("390x250")
+        body = ttk.Frame(window, padding=14)
+        body.pack(fill="both", expand=True)
+        delay_var = tk.IntVar(value=self.project.delay_mix)
+        reverb_var = tk.IntVar(value=self.project.reverb_mix)
+        chorus_var = tk.IntVar(value=self.project.chorus_mix)
+        ttk.Label(body, text="Delay mix (0–255)").grid(row=0, column=0, sticky="w", pady=8)
+        ttk.Spinbox(body, from_=0, to=255, textvariable=delay_var, width=9).grid(row=0, column=1, sticky="w")
+        ttk.Label(body, text="Reverb mix (0–255)").grid(row=1, column=0, sticky="w", pady=8)
+        ttk.Spinbox(body, from_=0, to=255, textvariable=reverb_var, width=9).grid(row=1, column=1, sticky="w")
+        ttk.Label(body, text="Chorus mix (0–255)").grid(row=2, column=0, sticky="w", pady=8)
+        ttk.Spinbox(body, from_=0, to=255, textvariable=chorus_var, width=9).grid(row=2, column=1, sticky="w")
+        def apply():
+            try:
+                self.project.delay_mix = max(0, min(255, delay_var.get()))
+                self.project.reverb_mix = max(0, min(255, reverb_var.get()))
+                self.project.chorus_mix = max(0, min(255, chorus_var.get()))
+                self.status.set("Master effects updated")
+            except tk.TclError:
+                self.status.set("Invalid master effect value")
+        ttk.Button(body, text="Apply", command=apply).grid(row=3, column=0, columnspan=2, pady=14)
 
     def open_automation_editor(self):
         window = tk.Toplevel(self.root)
