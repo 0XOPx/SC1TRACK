@@ -205,6 +205,7 @@ class SC1TrackApp:
         self.undo_stack = []
         self.redo_stack = []
         self.history_limit = 200
+        self.pattern_clipboard = None
         self.instrument_editor = None
         self._build_ui()
         self._refresh_grid()
@@ -263,6 +264,8 @@ class SC1TrackApp:
         ttk.Button(toolbar, text="Next pattern", command=lambda: self.select_pattern(1)).pack(side="left", padx=3)
         ttk.Button(toolbar, text="New pattern", command=lambda: self.change_pattern(True)).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Clone pattern", command=lambda: self.change_pattern(True, True)).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Copy pattern", command=self.copy_pattern).pack(side="left", padx=3)
+        ttk.Button(toolbar, text="Paste pattern", command=self.paste_pattern).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Rename pattern", command=self.rename_pattern).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Delete pattern", command=self.delete_pattern).pack(side="left", padx=3)
         ttk.Button(toolbar, text="Add to song", command=self.add_pattern_to_song).pack(side="left", padx=3)
@@ -469,6 +472,23 @@ class SC1TrackApp:
         else:
             self.project.select_pattern(max(0, min(len(self.project.pattern_names) - 1, self.project.current_pattern + 1)))
             self._refresh_grid()
+
+    def copy_pattern(self):
+        self.project.store_pattern()
+        self.pattern_clipboard = deepcopy(self.project.pattern_data[self.project.current_pattern])
+        self.status.set(f"Copied {self.project.pattern_names[self.project.current_pattern]}")
+
+    def paste_pattern(self):
+        if self.pattern_clipboard is None:
+            self.status.set("Pattern clipboard is empty")
+            return
+        self._record_pattern_edit()
+        events = deepcopy(self.pattern_clipboard)
+        self.project.pattern_data[self.project.current_pattern] = events
+        for track, channel_events in zip(self.project.channels, events):
+            track.events = deepcopy(channel_events)
+        self._refresh_grid()
+        self.status.set(f"Pasted pattern into {self.project.pattern_names[self.project.current_pattern]}")
 
     def rename_pattern(self):
         current_name = self.project.pattern_names[self.project.current_pattern]
