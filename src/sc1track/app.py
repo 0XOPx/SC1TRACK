@@ -846,8 +846,8 @@ class SC1TrackApp:
             self.status.set("Invalid tempo")
 
     def new_project(self):
-        self._clear_history()
         if messagebox.askyesno("New project", "Create a new SC1TRACK project? Unsaved changes will be lost."):
+            self._clear_history()
             if self.instrument_editor is not None and self.instrument_editor.window.winfo_exists():
                 self.instrument_editor.window.destroy()
                 self.instrument_editor = None
