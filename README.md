@@ -6,7 +6,8 @@ SC1TRACK is a Python desktop tracker for the Moonlight SC1 sound chip.
 
 - 22-channel SC1 layout: pulse, triangle, sawtooth, PCM16, noise, and six 4-operator FM voices
 - Adjustable 1–256-step patterns displayed as 16-step pages
-- Pattern bank with create, clone, rename, and delete operations
+- Pattern bank with create, clone, copy, paste, rename, and delete operations
+- Pattern note editing with up to 200 undo and redo steps
 - Song arrangement order with repeated pattern entries
 - Per-channel volume, stereo pan, and pulse duty configuration
 - Per-note event volume
