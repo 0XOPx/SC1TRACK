@@ -20,6 +20,7 @@ class PatternHistoryTests(unittest.TestCase):
         app.undo_stack = []
         app.redo_stack = []
         app.history_limit = 200
+        app.pattern_clipboard = None
         app.status = Value()
         app._refresh_grid = lambda: None
         app._refresh_arrangement_label = lambda: None
@@ -42,6 +43,29 @@ class PatternHistoryTests(unittest.TestCase):
         app._record_pattern_edit()
         app.project.set_event(1, 1, NoteEvent(note=65))
         self.assertEqual(app.redo_stack, [])
+
+    def test_copy_and_paste_pattern(self):
+        app = self.make_app()
+        app.project.set_event(1, 0, NoteEvent(note=67))
+        app.copy_pattern()
+        app.project.add_pattern()
+        app.paste_pattern()
+        self.assertEqual(app.project.channels[0].events[0].note, 67)
+
+    def test_paste_can_be_undone(self):
+        app = self.make_app()
+        app.project.set_event(1, 0, NoteEvent(note=67))
+        app.copy_pattern()
+        app.project.add_pattern()
+        app.paste_pattern()
+        app.undo()
+        self.assertNotIn(0, app.project.channels[0].events)
+
+    def test_paste_without_copy_does_nothing(self):
+        app = self.make_app()
+        app.paste_pattern()
+        self.assertEqual(app.project.channels[0].events, {})
+        self.assertEqual(app.undo_stack, [])
 
     def test_history_is_limited(self):
         app = self.make_app()
