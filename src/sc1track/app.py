@@ -1,4 +1,5 @@
 import tkinter as tk
+from copy import deepcopy
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from pathlib import Path
 import wave
@@ -201,6 +202,9 @@ class SC1TrackApp:
         self.tempo = tk.IntVar(value=120)
         self.status = tk.StringVar(value="Ready")
         self.cells = {}
+        self.undo_stack = []
+        self.redo_stack = []
+        self.history_limit = 200
         self.instrument_editor = None
         self._build_ui()
         self._refresh_grid()
@@ -221,6 +225,8 @@ class SC1TrackApp:
         ttk.Button(top, text="New", command=self.new_project).pack(side="left", padx=3)
         ttk.Button(top, text="Open", command=self.open_project).pack(side="left", padx=3)
         ttk.Button(top, text="Save", command=self.save_project).pack(side="left", padx=3)
+        ttk.Button(top, text="Undo", command=self.undo).pack(side="left", padx=3)
+        ttk.Button(top, text="Redo", command=self.redo).pack(side="left", padx=3)
         ttk.Button(top, text="Play", command=self.play_song).pack(side="left", padx=3)
         ttk.Button(top, text="Stop", command=self.stop_song).pack(side="left", padx=3)
         ttk.Button(top, text="Export WAV", command=self.export_wav).pack(side="left", padx=3)
@@ -308,6 +314,8 @@ class SC1TrackApp:
         self.arrangement_label = ttk.Label(bottom, text="")
         self.arrangement_label.pack(side="right")
         self._refresh_arrangement_label()
+        self.root.bind("<Control-z>", lambda event: self.undo())
+        self.root.bind("<Control-y>", lambda event: self.redo())
         self.root.protocol("WM_DELETE_WINDOW", self.close_app)
 
     def refresh_instrument_choices(self):
@@ -360,6 +368,51 @@ class SC1TrackApp:
         page_count = (self.project.pattern_length + 15) // 16
         self.page_label.configure(text=f"{self.project.pattern_names[self.project.current_pattern]} · Page {self.current_page + 1} / {page_count}")
 
+    def _capture_pattern_state(self):
+        self.project.store_pattern()
+        return self.project.current_pattern, deepcopy(self.project.pattern_data[self.project.current_pattern])
+
+    def _record_pattern_edit(self):
+        self.undo_stack.append(self._capture_pattern_state())
+        if len(self.undo_stack) > self.history_limit:
+            self.undo_stack.pop(0)
+        self.redo_stack.clear()
+
+    def _restore_pattern_state(self, state):
+        pattern_index, events = state
+        if not 0 <= pattern_index < len(self.project.pattern_data):
+            return False
+        self.project.pattern_data[pattern_index] = deepcopy(events)
+        self.project.current_pattern = pattern_index
+        for track, channel_events in zip(self.project.channels, events):
+            track.events = deepcopy(channel_events)
+        self.current_page = min(self.current_page, (self.project.pattern_length - 1) // 16)
+        self._refresh_grid()
+        self._refresh_arrangement_label()
+        return True
+
+    def undo(self):
+        if not self.undo_stack:
+            self.status.set("Nothing to undo")
+            return
+        self.redo_stack.append(self._capture_pattern_state())
+        state = self.undo_stack.pop()
+        if self._restore_pattern_state(state):
+            self.status.set("Undo")
+
+    def redo(self):
+        if not self.redo_stack:
+            self.status.set("Nothing to redo")
+            return
+        self.undo_stack.append(self._capture_pattern_state())
+        state = self.redo_stack.pop()
+        if self._restore_pattern_state(state):
+            self.status.set("Redo")
+
+    def _clear_history(self):
+        self.undo_stack.clear()
+        self.redo_stack.clear()
+
     def place_note(self, channel, step):
         track = self.project.channels[channel - 1]
         if 7 <= channel <= 12:
@@ -370,6 +423,7 @@ class SC1TrackApp:
         else:
             note = None if 13 <= channel <= 16 else self.selected_note.get()
         existing = track.events.get(step)
+        self._record_pattern_edit()
         if existing is not None:
             self.project.set_event(channel, step, None)
         else:
@@ -382,10 +436,14 @@ class SC1TrackApp:
     def place_note_off(self, channel, step):
         if 7 <= channel <= 12 or 13 <= channel <= 16:
             return
+        self._record_pattern_edit()
         self.project.set_event(channel, step, NoteEvent(note=None))
         self._refresh_grid()
 
     def clear_note(self, channel, step):
+        if step not in self.project.channels[channel - 1].events:
+            return
+        self._record_pattern_edit()
         self.project.set_event(channel, step, None)
         self._refresh_grid()
 
@@ -401,6 +459,7 @@ class SC1TrackApp:
         self.status.set(f"Selected {self.project.pattern_names[index]}")
 
     def change_pattern(self, create, duplicate=False):
+        self._clear_history()
         if create:
             self.project.add_pattern(duplicate=duplicate)
             self.current_page = 0
@@ -423,6 +482,7 @@ class SC1TrackApp:
         if len(self.project.pattern_names) <= 1:
             messagebox.showwarning("Cannot delete", "A project must contain at least one pattern.")
             return
+        self._clear_history()
         self.project.delete_pattern()
         self.current_page = 0
         self._refresh_grid()
@@ -786,6 +846,7 @@ class SC1TrackApp:
             self.status.set("Invalid tempo")
 
     def new_project(self):
+        self._clear_history()
         if messagebox.askyesno("New project", "Create a new SC1TRACK project? Unsaved changes will be lost."):
             if self.instrument_editor is not None and self.instrument_editor.window.winfo_exists():
                 self.instrument_editor.window.destroy()
